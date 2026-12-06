@@ -82,9 +82,39 @@ export async function openInvitation(token, name) {
   return data;
 }
 
-export function invitationUrl(base, token) {
+export const THEMES = ['classic', 'christmas', 'birthday', 'halloween', 'wedding'];
+export const DEFAULT_THEME = 'classic';
+export function validTheme(theme) {
+  return THEMES.includes(theme) ? theme : DEFAULT_THEME;
+}
+
+export function addParticipant(names, input) {
+  const name = input.trim();
+  if (!normalizeName(name)) throw new Error('emptyName');
+  if (name.length > MAX_NAME_LENGTH) throw new Error('longName');
+  if (names.length >= MAX_NAMES) throw new Error('maxNames');
+  if (names.some(existing => normalizeName(existing) === normalizeName(name))) throw new Error('duplicateName');
+  return [...names, name];
+}
+
+export function invitationUrl(base, token, theme = DEFAULT_THEME, giver = '') {
   const url = new URL(base);
   url.search = '';
-  url.hash = 'draw=' + token;
+  url.hash = 'draw=' + token + '&theme=' + validTheme(theme) + (giver ? '#' + encodeURIComponent(giver) : '');
   return url.href;
+}
+
+// The final #name is a human-readable routing label only. Never use it to
+// prefill the confirmation field or derive the decryption key.
+export function readInvitationHash(hash) {
+  if (!hash.startsWith('#draw=')) throw new Error('Invalid invitation');
+  const fragment = hash.slice(1).split('#', 1)[0];
+  const params = new URLSearchParams(fragment);
+  const token = params.get('draw');
+  parseInvitation(token);
+  return { token, theme: params.has('theme') ? validTheme(params.get('theme')) : 'christmas' };
+}
+
+export function formatLinks(links) {
+  return links.map(({ giver, url }) => giver + '\n' + url).join('\n\n');
 }

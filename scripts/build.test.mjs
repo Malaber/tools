@@ -64,3 +64,14 @@ test('existing main IDs survive and empty collections render cleanly', async t =
   await build(directory);
   assert.match(await readFile(join(directory, 'dist', 'test', 'index.html'), 'utf8'), /href="#workspace"/);
 });
+
+test('legacy routes publish without adding tool cards and cannot overwrite tools', async t => {
+  const directory = await fixture(t);
+  await tool(directory, 'gift-draw');
+  await tool(join(directory, 'redirects'), 'wichteln');
+  assert.deepEqual((await build(directory)).map(tool => tool.slug), ['gift-draw']);
+  assert.match(await readFile(join(directory, 'dist', 'wichteln', 'index.html'), 'utf8'), /class="site-footer"/);
+  assert.doesNotMatch(await readFile(join(directory, 'dist', 'index.html'), 'utf8'), /href="\/wichteln\/"/);
+  await tool(directory, 'wichteln');
+  await assert.rejects(build(directory), /Redirect conflicts/);
+});

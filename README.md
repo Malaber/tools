@@ -34,7 +34,7 @@ The source HTML is build input: preview `dist/` to see the complete site with th
 
 That's the whole registration process. The build discovers root folders containing `index.html` and sorts them by folder name. The title and description are the single source for each overview card. Adding, renaming, or removing a folder updates the collection and count automatically. For the live list, use the [website](https://tools.malaber.de/#tools); this README deliberately does not maintain another one.
 
-Infrastructure folders (`assets`, `scripts`, `templates`, `dist`, `node_modules`) and hidden folders are excluded. The build copies tool assets but excludes Markdown, hidden files, `node_modules`, and symbolic links. Every tool HTML page must be a complete document with a main landmark; shared chrome is injected at build time, including on nested pages. HTML fragments should use another extension.
+Infrastructure folders (`assets`, `scripts`, `templates`, `dist`, `node_modules`, `redirects`) and hidden folders are excluded. The build copies tool assets but excludes Markdown, hidden files, `node_modules`, and symbolic links. Every tool HTML page must be a complete document with a main landmark; shared chrome is injected at build time, including on nested pages. HTML fragments should use another extension.
 
 ## Shared layout and branding
 
@@ -54,3 +54,5 @@ The global palette follows the reference: navy, white, magenta, violet, and cyan
 The repository's Pages publishing source must be **GitHub Actions** (already configured). The custom domain must be set to `tools.malaber.de` in Pages settings with its DNS pointing to GitHub Pages. `CNAME` records the domain in source and is copied into the artifact; Actions deployments use the domain configured in Pages settings. The site uses root-relative shared URLs and is intended for that custom domain.
 
 No generated HTML commits or separate publishing branch are needed. The workflow uses GitHub's [custom Pages workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) actions.
+
+Legacy URLs can be retained using `redirects/<old-slug>/index.html` plus local redirect assets. These routes are published without collection cards and cannot overwrite existing routes. Preserve URL fragments in client-side redirects when existing links depend on them.
