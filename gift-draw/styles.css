@@ -87,3 +87,10 @@ body { background: #f7f4fa; }
 #all-links { margin: 8px 0; font: 14px/1.5 ui-monospace, monospace; }
 .w-stars, .w-sparkles { letter-spacing: 3px; white-space: nowrap; }
 @media (max-width: 360px) { .w-add { flex-wrap: wrap; } .w-add button { width: 100%; } }
+
+/* Attached, focusable and selectable on iOS, without causing page scrolling
+   or keyboard zoom. Do not use display:none or visibility:hidden here. */
+.w-copy-buffer { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
+.wichteln .w-copy-feedback { color: var(--accent); font-size: 14px; margin: 8px 0 0; overflow-wrap: anywhere; }
+.wichteln .w-copy-feedback:empty { display: none; }
+.w-links input, #all-links { font-size: 16px; }

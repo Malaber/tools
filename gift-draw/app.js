@@ -1,5 +1,6 @@
 import { addParticipant, drawNames, makeInvitation, openInvitation, invitationUrl, readInvitationHash, formatLinks, validTheme } from './core.js';
 import { resolveLanguage, translate } from './translations.js';
+import { copyText, selectCopyText } from './clipboard.js';
 
 const $ = id => document.getElementById(id);
 let language = resolveLanguage(navigator.languages?.length ? navigator.languages : [navigator.language || 'en']);
@@ -137,10 +138,18 @@ function renderLinks() {
     input.addEventListener('focus', () => input.select());
     const actions = document.createElement('div');
     actions.className = 'w-actions';
-    actions.append(button(t('copy'), async () => {
-      try { await navigator.clipboard.writeText(url); status('share-status','copied',{name:giver}); }
-      catch { input.focus(); input.select(); status('share-status','manualCopy'); }
-    }));
+    const feedback = document.createElement('p');
+    feedback.className = 'w-copy-feedback';
+    feedback.setAttribute('role', 'status');
+    const copy = button(t('copy'), async () => {
+      if (await copyText(url)) {
+        feedback.textContent = t('copied', {name:giver});
+      } else {
+        selectCopyText(input);
+        feedback.textContent = t('manualCopy');
+      }
+    });
+    actions.append(copy);
     if (typeof navigator.share === 'function') {
       actions.append(button(t('share'), async () => {
         try {
@@ -151,7 +160,7 @@ function renderLinks() {
         }
       }));
     }
-    row.append(label,input,actions);
+    row.append(label,input,actions,feedback);
     list.append(row);
   });
   $('links').hidden = links.length === 0;
@@ -189,15 +198,16 @@ $('generate').addEventListener('click', async () => {
 });
 $('copy-all').addEventListener('click', async () => {
   const text = formatLinks(links);
-  try {
-    await navigator.clipboard.writeText(text);
+  if (await copyText(text)) {
+    $('all-label').hidden = true;
+    $('all-links').hidden = true;
+    $('all-links').value = '';
     status('share-status','allCopied',{n:links.length});
-  } catch {
+  } else {
     $('all-label').hidden = false;
     $('all-links').hidden = false;
     $('all-links').value = text;
-    $('all-links').focus();
-    $('all-links').select();
+    selectCopyText($('all-links'));
     status('share-status','allManual');
   }
 });
