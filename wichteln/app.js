@@ -179,3 +179,12 @@ window.addEventListener('pagehide', () => {
   resetReveal();
 });
 init();
+// The shared skip link must not overwrite the invitation's URL fragment.
+document.querySelector('.site-skip')?.addEventListener('click', event => {
+  if (!location.hash.startsWith('#draw=')) return;
+  event.preventDefault();
+  const main = $('main');
+  main.tabIndex = -1;
+  main.focus();
+  main.scrollIntoView();
+});
