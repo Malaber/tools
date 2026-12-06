@@ -13,6 +13,7 @@ The build uses Node.js 24 and built-in modules only. Browser tools use native HT
 - `index.html` is the overview template. `scripts/build.mjs` fills its collection placeholders.
 - `templates/head.html`, `templates/nav.html`, and `templates/footer.html` own the shared chrome. The build adds them to every published HTML page. Do not duplicate these in tool pages.
 - `assets/mark.svg` is the shared logo and favicon, derived from `branding.png`. Preserve the navy/white and magenta-to-cyan identity.
+- Legacy routes live in `redirects/<old-slug>/` and are published without tool cards. Do not use redirects as a tool registry.
 - Edit source, never generated `dist/`. Do not commit build output.
 
 ## Tool conventions

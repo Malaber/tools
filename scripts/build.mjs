@@ -3,7 +3,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
-const reserved = new Set(['assets', 'scripts', 'templates', 'dist', 'node_modules']);
+const reserved = new Set(['assets', 'scripts', 'templates', 'dist', 'node_modules', 'redirects']);
 const escape = value => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const decode = value => value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, key) => {
   if (key.startsWith('#')) return String.fromCodePoint(parseInt(key.slice(key[1].toLowerCase() === 'x' ? 2 : 1), key[1].toLowerCase() === 'x' ? 16 : 10));
@@ -79,6 +79,23 @@ export async function build(root = projectRoot) {
       }
     });
     await decoratePages(destination, shell);
+  }
+  // Legacy routes are published without appearing as tools in the collection.
+  const redirects = join(root, 'redirects');
+  if ((await stat(redirects).catch(() => null))?.isDirectory()) {
+    for (const entry of await readdir(redirects, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.name) || reserved.has(entry.name)) throw new Error('Invalid redirect route: ' + entry.name);
+      const destination = join(output, entry.name);
+      if (await stat(destination).catch(() => null)) throw new Error('Redirect conflicts with existing route: ' + entry.name);
+      await cp(join(redirects, entry.name), destination, {
+        recursive: true,
+        filter: async source => {
+          const name = basename(source);
+          return !name.startsWith('.') && name !== 'node_modules' && !/\.md$/i.test(name) && !(await lstat(source)).isSymbolicLink();
+        }
+      });
+      await decoratePages(destination, shell);
+    }
   }
   const html = (await readFile(join(root, 'index.html'), 'utf8')).replace(/\{\{(toolCount|toolNoun|toolCards)\}\}/g, (_, token) => ({ toolCount: tools.length, toolNoun: tools.length === 1 ? 'tool' : 'tools', toolCards: renderCards(tools) })[token]);
   await writeFile(join(output, 'index.html'), addShell(html, shell, 'index.html'));

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Draw names for a secret gift exchange, pick an occasion, and share encrypted personal invitations with an animated reveal. All in your browser.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Gift Draw – Secret Santa &amp; More</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main id="main" class="wichteln" data-theme="classic">
+    <header class="w-intro">
+      <div class="w-top"><p class="w-kicker" data-i18n="kicker">SECRET MISSION / 100% BROWSER</p><label class="w-language"><span class="w-sr">Language / Sprache</span><select id="language"><option value="en">English</option><option value="de">Deutsch</option></select></label></div>
+      <h1><span id="heading" data-i18n="title">Gift draw</span><span class="w-dot">.</span></h1>
+      <p id="intro-copy" data-i18n="intro">Draw names for any occasion.</p>
+    </header>
+    <noscript><p>JavaScript is required. / JavaScript wird benötigt.</p></noscript>
+    <p id="fatal" class="w-error" role="alert" hidden></p>
+    <div id="organizer" class="w-layout" hidden>
+      <section class="w-panel" aria-labelledby="create-title">
+        <h2 id="create-title" data-i18n="participants"></h2>
+        <form id="add-form" autocomplete="off">
+          <label for="names" data-i18n="nameLabel"></label>
+          <div class="w-add"><input id="names" type="text" maxlength="100" data-placeholder="namePlaceholder" aria-describedby="name-hint" autocomplete="off"><button type="submit" id="add" data-i18n="add"></button></div>
+          <p id="name-hint" class="w-hint" data-i18n="nameHint"></p>
+        </form>
+        <ul id="chips" class="w-chips" aria-label="Participants / Teilnehmende"></ul>
+        <p id="count" class="w-hint" role="status"></p>
+        <p id="name-status" role="status"></p>
+        <fieldset id="theme-picker" class="w-themes">
+          <legend data-i18n="theme"></legend>
+          <label class="w-theme" data-swatch="classic"><input type="radio" name="theme" value="classic" checked><span aria-hidden="true">🎁</span><span data-i18n="classic"></span></label>
+          <label class="w-theme" data-swatch="christmas"><input type="radio" name="theme" value="christmas"><span aria-hidden="true">🎄</span><span data-i18n="christmas"></span></label>
+          <label class="w-theme" data-swatch="birthday"><input type="radio" name="theme" value="birthday"><span aria-hidden="true">🎂</span><span data-i18n="birthday"></span></label>
+          <label class="w-theme" data-swatch="halloween"><input type="radio" name="theme" value="halloween"><span aria-hidden="true">🎃</span><span data-i18n="halloween"></span></label>
+          <label class="w-theme" data-swatch="wedding"><input type="radio" name="theme" value="wedding"><span aria-hidden="true">💐</span><span data-i18n="wedding"></span></label>
+        </fieldset>
+        <button type="button" class="w-primary" id="generate" data-i18n="generate"></button>
+        <p id="create-status" role="status"></p>
+        <details><summary data-i18n="privacyTitle"></summary><p data-i18n="privacy"></p></details>
+      </section>
+      <section class="w-panel" aria-labelledby="links-title">
+        <h2 id="links-title" data-i18n="linksTitle"></h2>
+        <p id="empty" data-i18n="empty"></p>
+        <div id="links" hidden>
+          <p class="w-hint" data-i18n="shareHint"></p>
+          <div class="w-actions"><button type="button" id="copy-all" class="w-primary" data-i18n="copyAll"></button><button type="button" id="save-links" data-i18n="save"></button></div>
+          <label id="all-label" for="all-links" data-i18n="allLabel" hidden></label>
+          <textarea id="all-links" readonly rows="6" hidden></textarea>
+          <ul id="link-list" class="w-links"></ul>
+          <p class="w-hint" data-i18n="fileHint"></p>
+          <p id="share-status" role="status"></p>
+        </div>
+      </section>
+    </div>
+    <section id="invite" class="w-panel w-invite" aria-labelledby="invite-title" hidden>
+      <div id="gift" class="w-gift" aria-hidden="true">
+        <div id="stars" class="w-stars">✦　✧　✦</div>
+        <div class="w-present"><div class="w-bow"></div><div class="w-lid"></div><div class="w-box"></div></div>
+        <div id="sparkles" class="w-sparkles">✦ ✧ ✦ ✧ ✦ ✧ ✦</div>
+      </div>
+      <h2 id="invite-title" data-i18n="inviteTitle"></h2>
+      <div id="confirm">
+        <p data-i18n="confirm"></p>
+        <form id="confirm-form" autocomplete="off">
+          <label for="identity" data-i18n="identity"></label>
+          <input id="identity" type="text" maxlength="100" required autocomplete="off" autocorrect="off" spellcheck="false">
+          <button type="submit" class="w-primary" id="unlock" data-i18n="unlock"></button>
+        </form>
+      </div>
+      <p id="invite-status" role="status"></p>
+      <div id="result" class="w-reveal" hidden>
+        <p data-i18n="reveal"></p><h3 id="recipient" tabindex="-1"></h3>
+        <p data-i18n="congratulations"></p>
+        <button id="hide-result" type="button" data-i18n="hide"></button>
+      </div>
+      <p class="w-hint" data-i18n="stable"></p>
+      <a href="./" data-i18n="createOwn"></a>
+    </section>
+    <p class="w-footnote" data-i18n="footnote"></p>
+  </main>
+</body>
+</html>
