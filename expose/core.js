@@ -1,0 +1,80 @@
+import {encodeQR} from '../qr-code/qr.js';
+import {normalizeModel,renderModel} from '../floor-planner/model.js';
+export const themes={
+  classic:{name:'Classic · Gelb / Anthrazit',accent:'#efc326',ink:'#383838',className:'theme-classic'},
+  editorial:{name:'Editorial · reduziert',accent:'#b5a183',ink:'#353936',className:'theme-editorial'}
+};
+export const fields=[
+ ['Objekt',[['title','Titel','text',100,''],['location','Ort / Adresse','text',100,''],['available','Verfügbar ab','text',45,''],['offer','Angebotsart','text',45,'Zu vermieten'],['area','Wohnfläche (m²)','text',15,''],['rooms','Zimmer','text',12,''],['floor','Etage','text',35,''],['year','Baujahr','text',20,''],['energy','Energieangaben','textarea',350,'']]],
+ ['Mietkonditionen',[['cold','Kaltmiete','text',25,''],['utilities','Nebenkosten','text',25,''],['heating','Heizkosten','text',25,''],['warm','Warmmiete','text',25,''],['deposit','Kaution','text',25,'']]],
+ ['Beschreibung',[['features','Ausstattung (eine Zeile pro Punkt)','textarea',900,''],['description','Objektbeschreibung (Website)','textarea',5000,''],['surroundings','Lage (Website)','textarea',4000,''],['summary','Kurzbeschreibung (PDF)','textarea',260,''],['summaryLocation','Kurzbeschreibung Lage (PDF)','textarea',180,'']]],
+ ['Kontakt und QR',[['contact','Ansprechpartner / Anbieter','text',60,''],['email','E-Mail','email',80,''],['phone','Telefon','tel',40,''],['url','Öffentliche URL des Exposés','url',500,''],['qrLabel','QR-Beschriftung','text',45,'Online-Exposé ansehen']]],
+ ['Gestaltung',[['theme','Design','select',0,'classic'],['accent','Akzentfarbe','color',0,'#efc326'],['qrColor','QR-Farbe','select',0,'#222222'],['qrStyle','QR-Stil','select',0,'framed']]]
+];
+export const photoSlots=[['cover','Titelbild'],['interior','Innenansicht'],['bath','Bad / Küche'],['plan','Grundriss'],['extra','Weiteres Foto']];
+const hex=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
+export const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+export const safePhoto=s=>typeof s==='string'&&s.length<12000000&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)?s:'';
+export function safeURL(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
+export function defaultProject(){return {version:1,fields:Object.fromEntries(fields.flatMap(([,group])=>group.map(([key,,, ,value])=>[key,value]))),photos:{},model:null,angle:45,elevation:34,walls:'cutaway'};}
+export function normalizeProject(p){
+ if(!p||p.version!==1||!p.fields||typeof p.fields!=='object')throw new Error('Unbekanntes Projektformat.');
+ const d=defaultProject();
+ for(const [,group] of fields)for(const [key,,type,max] of group)if(typeof p.fields[key]==='string')d.fields[key]=p.fields[key].slice(0,max||100);
+ if(!Object.hasOwn(themes,d.fields.theme))d.fields.theme='classic';
+ if(!hex(d.fields.accent))d.fields.accent=themes[d.fields.theme].accent;
+ if(!['#222222','#383838','#18364b','#294936'].includes(d.fields.qrColor))d.fields.qrColor='#222222';
+ if(!['plain','framed','rounded'].includes(d.fields.qrStyle))d.fields.qrStyle='framed';
+ for(const [key] of photoSlots){const image=safePhoto(p.photos?.[key]);if(image)d.photos[key]=image;}
+ if(p.model)d.model=normalizeModel(p.model);
+ d.angle=Number.isFinite(p.angle)?Math.min(360,Math.max(0,p.angle)):45;
+ d.elevation=Number.isFinite(p.elevation)?Math.min(80,Math.max(15,p.elevation)):34;
+ d.walls=['cutaway','full','none'].includes(p.walls)?p.walls:'cutaway';
+ return d;
+}
+export function styledQR(url,color,style){
+ const safe=safeURL(url);if(!safe)return '';
+ const qr=encodeQR(safe),n=qr.getModuleCount(),size=n+8;
+ color=['#222222','#383838','#18364b','#294936'].includes(color)?color:'#222222';
+ let parts='';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x)){
+   const finder=(x<9&&y<9)||(x>=n-8&&y<9)||(x<9&&y>=n-8);
+   const rounded=style==='rounded'&&!finder&&x!==6&&y!==6;
+   parts+='<rect x="'+(x+4)+'" y="'+(y+4)+'" width="1" height="1"'+(rounded?' rx=".16"':'')+'/>';
+ }
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+size+' '+size+'" role="img" aria-label="QR-Code zum Online-Exposé"><rect width="'+size+'" height="'+size+'" fill="#fff"/><g fill="'+color+'">'+parts+'</g></svg>';
+}
+const crop=(s,max)=>s.length>max?s.slice(0,max-1).trimEnd()+'…':s;
+const lines=s=>s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+const photo=(p,key,placeholder=false)=>p.photos[key]?'<img class="photo" src="'+escape(p.photos[key])+'" alt="'+escape(photoSlots.find(s=>s[0]===key)?.[1]||'Immobilienfoto')+'">':placeholder?'<div class="empty-photo">Titelbild hinzufügen</div>':'';
+const textBlock=(heading,s)=>s.trim()?'<section><h2>'+heading+'</h2><p>'+escape(s)+'</p></section>':'';
+const costRows=f=>[['Kaltmiete',f.cold],['Nebenkosten',f.utilities],['Heizkosten',f.heating],['Kaution',f.deposit]].filter(([,v])=>v).map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+escape(v)+'</dd></div>').join('');
+const facts=(f,short)=>{const a=[f.location,f.floor&&'Etage: '+f.floor,f.year&&'Baujahr: '+f.year,...lines(f.features)].filter(Boolean);return a.length?'<section class="facts"><h2>Eckdaten</h2><ul>'+a.slice(0,short?7:100).map(s=>'<li>'+escape(short?crop(s,45):s)+'</li>').join('')+'</ul></section>':'';};
+const prices=f=>'<section class="price-panel"><h2>'+escape([f.rooms&&f.rooms+' Zimmer',f.area&&f.area+' m²'].filter(Boolean).join(' · ')||'Mietkonditionen')+'</h2><dl class="costs">'+costRows(f)+'</dl>'+(f.warm?'<p class="total">Warmmiete: '+escape(f.warm)+'</p>':f.cold?'<p class="total">'+escape(f.cold)+'</p>':'')+'</section>';
+const contact=(f,short)=>{let qr='';try{qr=styledQR(f.url,f.qrColor,f.qrStyle);}catch{} const url=safeURL(f.url);
+ return '<section class="contact"><h2>Kontakt</h2>'+[f.contact,f.phone,f.email].filter(Boolean).map(s=>'<p>'+escape(short?crop(s,60):s)+'</p>').join('')+(qr?'<a class="qr '+(f.qrStyle==='framed'?'qr-frame':'')+'" href="'+escape(url)+'">'+qr+'</a><p class="qr-caption">'+escape(f.qrLabel)+'</p>':'')+'</section>';};
+const cover=(p,short)=>'<div class="cover">'+photo(p,'cover',true)+'<div class="top-band"><span>'+escape(p.fields.available?'Verfügbar ab '+p.fields.available:'Immobilienangebot')+'</span><span>'+escape(p.fields.offer)+'</span></div><div class="title-tab">'+escape(short?crop(p.fields.title||'Immobilienangebot',90):p.fields.title||'Immobilienangebot')+'</div></div>';
+export function renderSummary(p){
+ const f=p.fields;
+ const model=p.model?.items.length?renderModel(p.model,p.angle,'3d',p.walls,p.elevation):'';
+ const visuals=[model?'<figure><div class="visual">'+model+'</div><figcaption class="visual-note">3D-Grundriss · schematische Darstellung</figcaption></figure>':p.photos.plan?'<figure><div class="visual">'+photo(p,'plan')+'</div><figcaption class="visual-note">Grundriss</figcaption></figure>':'',p.photos.interior?'<figure><div class="visual">'+photo(p,'interior')+'</div><figcaption class="visual-note">Innenansicht</figcaption></figure>':p.photos.bath?'<figure><div class="visual">'+photo(p,'bath')+'</div><figcaption class="visual-note">Weitere Ansicht</figcaption></figure>':''].filter(Boolean);
+ return '<article class="summary">'+cover(p,true)+'<div class="summary-body">'+facts(f,true)+' '+prices(f)+contact(f,true)+'</div>'+(visuals.length?'<div class="visuals">'+visuals.join('')+'</div>':'')+'<div class="summary-text">'+textBlock('Objektbeschreibung',crop(f.summary||f.description,260))+textBlock('Lage',crop(f.summaryLocation||f.surroundings,180))+textBlock('Energieangaben',crop(f.energy,350))+'</div><footer class="property-footer"><span>'+escape(crop(f.location,100))+'</span><span>'+escape(crop(f.offer,45))+'</span></footer></article>';
+}
+export function renderOnline(p){
+ const f=p.fields;const images=photoSlots.filter(([key])=>key!=='cover'&&p.photos[key]).map(([key,label])=>'<figure>'+photo(p,key)+'<figcaption>'+escape(label)+'</figcaption></figure>').join('');
+ const model=p.model?.items.length?'<section><h2>Interaktiver 3D-Grundriss</h2><div class="viewer"><div data-model-view>'+renderModel(p.model,p.angle,'3d',p.walls,p.elevation)+'</div><div class="viewer-controls"><label>Drehung<input data-angle type="range" min="0" max="360" value="'+p.angle+'"></label><label>Neigung<input data-elevation type="range" min="15" max="80" value="'+p.elevation+'"></label><label>Ansicht<select data-mode><option value="3d">3D</option><option value="2d">2D</option></select></label><label>Wände<select data-walls><option value="cutaway"'+(p.walls==='cutaway'?' selected':'')+'>Schnitt</option><option value="full"'+(p.walls==='full'?' selected':'')+'>Voll</option><option value="none"'+(p.walls==='none'?' selected':'')+'>Ohne</option></select></label></div></div><p>Visualisierung zur Orientierung; keine verbindliche Bauzeichnung.</p></section>':'';
+ return '<article class="online">'+cover(p,false)+'<div class="online-content"><div class="online-intro"><div>'+textBlock('Objekt',f.description||f.summary)+facts(f,false)+'</div>'+prices(f)+'</div>'+(images?'<section><h2>Einblicke</h2><div class="gallery">'+images+'</div></section>':'')+model+textBlock('Lage',f.surroundings||f.summaryLocation)+textBlock('Energieangaben',f.energy)+'<div class="online-contact">'+contact(f,false)+'</div></div><footer class="property-footer"><span>'+escape(f.location)+'</span><span>'+escape(f.offer)+'</span></footer></article>';
+}
+export function wrapProperty(p,markup){const t=themes[p.fields.theme]||themes.classic;return '<div class="property"><div class="'+t.className+'" style="--accent:'+p.fields.accent+';--ink:'+t.ink+'">'+markup+'</div></div>';}
+export function attachViewer(root,p){
+ const v=root.querySelector('[data-model-view]');if(!v||!p.model)return;
+ const get=k=>root.querySelector('[data-'+k+']');
+ const draw=()=>{v.innerHTML=renderModel(p.model,+get('angle').value,get('mode').value,get('walls').value,+get('elevation').value);};
+ for(const k of ['angle','mode','walls','elevation'])get(k).addEventListener('input',draw);
+}
+export function buildStandalone(p,css){
+ // All user text is HTML escaped; JSON embedded in script must also escape '<'.
+ const model=JSON.stringify({model:p.model}).replace(/</g,'\\u003c');
+ const script=p.model?'const normalizeModel='+normalizeModel.toString()+';const renderModel='+renderModel.toString()+';const attachViewer='+attachViewer.toString()+';attachViewer(document,'+model+');':'';
+ return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+escape(p.fields.title||'Immobilienangebot')+'</title><style>'+css+'\nbody{margin:0;background:#efefed}.property .summary{display:none}@media print{.property .summary{display:flex!important}}</style></head><body><main>'+wrapProperty(p,renderOnline(p)+renderSummary(p))+'</main>'+(script?'<script>'+script+'</'+'script>':'')+'</body></html>';
+}
