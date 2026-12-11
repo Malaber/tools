@@ -3,3 +3,5 @@
 @media(max-width:850px){.workspace{grid-template-columns:1fr}.property .online-intro{grid-template-columns:1fr}.property .online .top-band{left:0;right:0}.property .online .title-tab{left:0}.property .gallery{grid-template-columns:1fr}}
 @page{size:A4;margin:0}
 @media print{html,body{margin:0!important;padding:0!important;background:white!important}.site-nav,.site-header,.site-footer,.site-skip,.expose-editor>header,.editor-panel,.toolbar,.help,#status{display:none!important}.expose-editor,.workspace,.preview-panel,.preview-panel #preview{display:block!important;max-width:none!important;margin:0!important;padding:0!important;overflow:visible!important}.property{print-color-adjust:exact;-webkit-print-color-adjust:exact}.property .summary{display:flex!important;box-shadow:none;width:210mm;min-height:297mm;max-height:none;break-inside:avoid;margin:0!important}.property .online{display:none!important}.property .summary[hidden]{display:flex!important}}
+
+.property [data-model-view] canvas,.property .plan-still{display:block;width:100%;height:auto}.property .visual .plan-still{max-height:100%;object-fit:contain}

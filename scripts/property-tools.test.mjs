@@ -28,3 +28,20 @@ test('QR options and URL handling',()=>{
  const a=styledQR('https://example.org/a','#222222','plain'),b=styledQR('https://example.org/a','#18364b','rounded');
  assert.match(a,/fill="#fff"/);assert.match(b,/rx=".16"/);assert.notEqual(a,b);
 });
+
+test('version 2 supports concave floors, floor-level glazing and reusable furniture', () => {
+ const floor = {kind:'room', label:'Wohnen', x:0, y:0, w:4, d:4, h:0, color:'#bda07b', material:'oak',
+   outline:[[0,0],[1,0],[1,.5],[.5,.5],[.5,1],[0,1]], labelAt:[.25,.25]};
+ const glazing = {kind:'window', x:0, y:0, w:.15, d:2, h:2.18, z:0, color:'#f6f5ee', panes:2, header:2.50};
+ const chair = {kind:'furniture', asset:'chairCushion', x:2, y:1, w:.5, d:.5, h:.82, rotation:90, color:'#bda07b'};
+ const model = normalizeModel({version:2, items:[floor,glazing,chair]});
+ assert.deepEqual(model.items[0].outline, floor.outline);
+ assert.equal(model.items[1].z, 0);
+ assert.equal(model.items[2].asset, 'chairCushion');
+ assert.match(renderModel(model,0,'2d'),/data-object="0" points="[^"]+"/);
+ assert.throws(() => normalizeModel({version:2,items:[{...floor,outline:[[0,0],[1,1],[1,0],[0,1]]}]}),/Bodenkanten/);
+ assert.throws(() => normalizeModel({version:2,items:[{...chair,asset:'unknown'}]}),/Möbelmodell/);
+ const project=defaultProject();project.model=model;
+ assert.match(buildStandalone(project,''),/const furnitureData=\{"chairCushion":/);
+ assert.doesNotMatch(buildStandalone(project,''),/"bedDouble":\{/);
+});

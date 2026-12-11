@@ -1,18 +1,49 @@
-// Versioned, metre-based, rectangular geometry. No network or WebGL required.
+import {footprint, triangulate} from './geometry.js';
+import {furnitureData} from './furniture-data.js';
+
 export function normalizeModel(input) {
-  if (!input || input.version !== 1 || !Array.isArray(input.items) || input.items.length > 200) throw new Error('Unsupported floor plan (version 1, max. 200 objects).');
-  const kinds = ['room','wall','door','window','bed','sofa','table','cabinet','custom'];
+  if (!input || ![1, 2].includes(input.version) || !Array.isArray(input.items) || input.items.length > 200) {
+    throw new Error('Unbekanntes Grundrissformat (Version 1 oder 2, max. 200 Objekte).');
+  }
+  const v2 = input.version === 2;
+  const kinds = ['room', 'wall', 'door', 'window', 'bed', 'sofa', 'table', 'cabinet', 'custom'];
+  if (v2) kinds.push('furniture', 'railing', 'glass');
   const num = (v, min, max) => {
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new Error('Invalid dimension or position.');
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new Error('Ungültiges Maß oder Position.');
     return v;
   };
-  return {version:1, items: input.items.map(o => {
-    if (!o || !kinds.includes(o.kind)) throw new Error('Unknown object type.');
-    return {kind:o.kind, label:String(o.label ?? '').slice(0,60), x:num(o.x,-50,50), y:num(o.y,-50,50), w:num(o.w,.05,30), d:num(o.d,.05,30), h:num(o.h,0,6), color:/^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#d5c5a9'};
+  const point = p => {
+    if (!Array.isArray(p) || p.length !== 2) throw new Error('Ungültiger Eckpunkt.');
+    return p.map(v => num(v, 0, 1));
+  };
+  return {version: input.version, items: input.items.map(o => {
+    if (!o || !kinds.includes(o.kind)) throw new Error('Unbekannter Objekttyp.');
+    const item = {kind:o.kind, label:String(o.label ?? '').slice(0,60), x:num(o.x,-50,50), y:num(o.y,-50,50), w:num(o.w,.05,30), d:num(o.d,.05,30), h:num(o.h,0,6), color:/^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#d5c5a9'};
+    if (!v2) return item;
+    if (o.kind === 'room' && o.outline !== undefined) {
+      if (!Array.isArray(o.outline) || o.outline.length < 3 || o.outline.length > 48) throw new Error('Ein Boden braucht 3 bis 48 Eckpunkte.');
+      item.outline = o.outline.map(point);
+      triangulate(item.outline);
+    }
+    if (o.kind === 'room' && o.labelAt !== undefined) item.labelAt = point(o.labelAt);
+    if (o.rotation !== undefined && !['room','wall','window','door','railing','glass'].includes(o.kind)) item.rotation = num(o.rotation,-360,360);
+    if (o.z !== undefined && o.kind !== 'room') item.z = num(o.z,0,6-item.h);
+    if (o.header !== undefined && ['window','door'].includes(o.kind)) item.header = num(o.header,(item.z ?? 0)+item.h,6);
+    if (o.panes !== undefined && o.kind === 'window') {
+      item.panes = num(o.panes,1,6);
+      if (!Number.isInteger(item.panes)) throw new Error('Ungültige Anzahl Fensterflügel.');
+    }
+    if (o.transom !== undefined && o.kind === 'window') item.transom = num(o.transom,.15,.85);
+    if (o.finishSide !== undefined && ['wall','room'].includes(o.kind)) item.finishSide = ['north','south','east','west'].includes(o.finishSide) ? o.finishSide : 'all';
+    if (['plain','oak','tile-light','tile-dark','deck','plaster','wall-tile','wall-tile-low'].includes(o.material)) item.material = o.material;
+    if (Object.hasOwn(furnitureData, o.asset) && !['room','wall','window','door','railing','glass'].includes(o.kind)) item.asset = o.asset;
+    if (o.kind === 'furniture' && !item.asset) throw new Error('Unbekanntes Möbelmodell.');
+    if (o.mirror === true && item.asset) item.mirror = true;
+    return item;
   })};
 }
 export function renderModel(input, angle = 45, mode = '3d', walls = 'cutaway', elevation = 34) {
-  const {items} = normalizeModel(input);
+  const {version, items} = normalizeModel(input);
   const esc = s => s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
   if (!items.length) return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" role="img" aria-label="Empty floor plan"><rect width="800" height="520" fill="#f3f1ed"/><text x="400" y="260" text-anchor="middle" fill="#555">No objects yet</text></svg>';
   const rad=(Number(angle)||0)*Math.PI/180, ca=Math.cos(rad), sa=Math.sin(rad);
@@ -21,30 +52,38 @@ export function renderModel(input, angle = 45, mode = '3d', walls = 'cutaway', e
   const project=(x,y,z)=>mode==='2d'?[x,y,0]:[x*ca-y*sa,(x*sa+y*ca)*se-z*ce,(x*sa+y*ca)*ce+z*se];
   const shade=(hex,k)=>'#'+[1,3,5].map(i=>Math.round(Math.min(255,parseInt(hex.slice(i,i+2),16)*k)).toString(16).padStart(2,'0')).join('');
   const faces=[], labels=[]; let objectIndex=-1;
-  function box(x,y,z,w,d,h,color,kind) {
-    const p=[[x,y,z],[x+w,y,z],[x+w,y+d,z],[x,y+d,z],[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]].map(v=>project(...v));
-    const add=(ids,k)=>{const a=ids.map(i=>p[i]);faces.push({p:a,depth:a.reduce((s,v)=>s+v[2],0)/a.length,color:shade(color,k),kind,index:objectIndex});};
-    add([4,5,6,7],1);
-    if(mode!=='2d'){
-      if(sa<0)add([0,1,5,4],.82);else add([3,2,6,7],.82);
-      if(ca<0)add([0,3,7,4],.91);else add([1,2,6,5],.91);
+  function solid(points, z, height, color, kind) {
+    const top = points.map(([x, y]) => project(x, y, z + height));
+    const base = points.map(([x, y]) => project(x, y, z));
+    const add=(a,k)=>faces.push({p:a,depth:a.reduce((sum,v)=>sum+v[2],0)/a.length,color:shade(color,k),kind,index:objectIndex});
+    add(top,1);
+    if (mode === '2d' || !height) return;
+    const winding = points.reduce((sum, [x,y], i) => {
+      const [u,v] = points[(i+1)%points.length];
+      return sum + x*v-y*u;
+    },0);
+    for (let i=0;i<points.length;i++) {
+      const j=(i+1)%points.length;
+      const [ax,ay]=points[i], [bx,by]=points[j];
+      if (((by-ay)*sa-(bx-ax)*ca)*winding>0) add([base[i],base[j],top[j],top[i]],.83);
     }
   }
   for(const [index,o] of items.entries()){
     objectIndex=index;
     const {x,y,w,d,h,color,kind}=o;
+    const shape=footprint(o);
     if(kind==='room'){
-      box(x,y,-.12,w,d,.12,color,'room');
-      if(mode==='2d' && o.label)labels.push({p:project(x+w/2,y+d/2,0),label:o.label});
-    }else if(kind==='wall'){
+      solid(shape,-.12,.12,color,'room');
+      const [u,v]=o.labelAt ?? [.5,.5];
+      if(mode==='2d' && o.label)labels.push({p:project(x+w*u,y+d*v,0),label:o.label});
+    }else if(kind==='wall'||kind==='railing'){
       const height=walls==='full'?h:walls==='none'?0:Math.min(h,.75);
-      if(height>0 || mode==='2d')box(x,y,0,w,d,mode==='2d'?.02:height,color,kind);
-    }else if(kind==='window'){
-      if(walls!=='none'||mode==='2d')box(x,y,mode==='2d'?0:.8,w,d,mode==='2d'?.02:Math.min(h,.9),color,kind);
+      if(height>0 || mode==='2d')solid(shape,o.z??0,mode==='2d'?.02:height,color,kind);
+    }else if(kind==='window'||kind==='glass'){
+      if(walls!=='none'||mode==='2d')solid(shape,version===1?.8:o.z??0,mode==='2d'?.02:version===1?Math.min(h,.9):h,kind==='window'&&version===2?'#9dbbc3':color,kind);
     }else if(kind==='door'){
-      // Door marker occupies the opening, rather than filling it with an opaque wall.
-      box(x,y,0,w,d,.035,color,kind);
-    }else box(x,y,0,w,d,h,color,kind);
+      solid(shape,0,.035,color,kind);
+    }else solid(shape,o.z??0,h,color,kind);
   }
   if(!faces.length)return renderModel({version:1,items:[]});
   const all=faces.flatMap(f=>f.p);
@@ -64,9 +103,9 @@ export function downloadFile(content, name, type) {
 }
 export function exampleModel() {
   const items=[];
-  const add=(kind,label,x,y,w,d,h,color)=>items.push({kind,label,x,y,w,d,h,color});
+  const add=(kind,label,x,y,w,d,h,color,extra={})=>items.push({kind,label,x,y,w,d,h,color,...extra});
   add('room','Living',0,0,5,4,0,'#d7c6a9');add('room','Bedroom',5,0,3,4,0,'#d7c6a9');add('room','Kitchen',0,4,4,3,0,'#e1dcd3');add('room','Hall',4,4,2,3,0,'#e6ddc9');add('room','Bath',6,4,2,3,0,'#d6e0df');
   [[0,0,8,.15],[0,6.85,8,.15],[0,0,.15,7],[7.85,0,.15,7],[5,0,.12,3],[0,4,3,.12],[4,4,.12,3],[6,5,.12,2]].forEach(([x,y,w,d])=>add('wall','Wall',x,y,w,d,2.5,'#f3eee6'));
-  add('bed','Bed',5.35,.3,2,1.65,.55,'#c4b8ac');add('sofa','Sofa',.4,.4,2.4,.9,.8,'#aaa59a');add('table','Dining',2.4,2.1,1.4,.85,.75,'#ad8f65');add('cabinet','Kitchen units',.2,4.2,3.5,.65,.9,'#b6b0a7');add('custom','Bath',6.25,5.3,1.4,.7,.5,'#fdfdfd');
-  return {version:1,items};
+  add('bed','Bed',5.35,.3,1.7,2,.77,'#c4b8ac',{asset:'bedDouble'});add('sofa','Sofa',.4,.4,2.4,.9,.8,'#aaa59a',{asset:'loungeSofaLong'});add('table','Dining',2.4,2.1,1.4,.85,.75,'#ad8f65',{asset:'table'});add('cabinet','Kitchen units',.2,4.2,3.5,.65,.9,'#b6b0a7');add('custom','Bath',6.25,5.3,1.4,.7,.5,'#fdfdfd');
+  return {version:2,items};
 }
