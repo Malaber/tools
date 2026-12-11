@@ -1,5 +1,5 @@
-import {fields,photoSlots,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer,buildStandalone} from './core.js';
-import {normalizeModel,downloadFile} from '../floor-planner/model.js';
+import {fields,photoSlots,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer,buildStandalone} from './core.js?v=walkthrough';
+import {normalizeModel,downloadFile} from '../floor-planner/model.js?v=walkthrough';
 import {serializeProject,parseProject,extractDesign,applyDesign,readPresets,writePresets,saveProject,listProjects,loadProject,deleteProject,MAX_PROJECT_FILE} from './storage.js';
 import {examples,loadExample} from './examples.js';
 const $=id=>document.getElementById(id);
@@ -31,7 +31,7 @@ function render(){
 }
 function sync(){
  for(const [key,node] of controls)node.value=p.fields[key];
- for(const key of ['angle','elevation','walls'])$(key).value=p[key];
+ for(const key of ['angle','elevation','walls','furnishing'])$(key).value=p[key];
  for(const node of photoInputs.values())node.value='';
  $('view-mode').value=p.viewMode;$('zoom').value=p.zoom;
  render();
@@ -61,7 +61,7 @@ for(const [key,title] of photoSlots){
  remove.onclick=()=>{generation++;delete p.photos[key];p.stockSlots=p.stockSlots.filter(slot=>slot!==key);input.value='';changed();render();};
 }
 $('editor').addEventListener('submit',e=>e.preventDefault());
-for(const key of ['angle','elevation','walls'])$(key).addEventListener('input',()=>{p[key]=key==='walls'?$(key).value:+$(key).value;changed();render();});
+for(const key of ['angle','elevation','walls','furnishing'])$(key).addEventListener('input',()=>{p[key]=['walls','furnishing'].includes(key)?$(key).value:+$(key).value;changed();render();});
 $('view-mode').onchange=()=>{p.viewMode=$('view-mode').value;changed();render();};
 $('zoom').onchange=()=>{p.zoom=$('zoom').value;changed();fitPreview();};
 if(typeof ResizeObserver==='function')new ResizeObserver(fitPreview).observe($('preview'));else window.addEventListener('resize',fitPreview);
@@ -170,7 +170,7 @@ function validateExport(){
  return true;
 }
 $('print').onclick=async()=>{try{if(!validateExport())return;const summary=$('preview').querySelector('.summary');const hidden=summary.hidden;summary.hidden=false;try{await Promise.all([...summary.querySelectorAll('img')].map(img=>img.decode().catch(()=>{})));if(summary.scrollHeight>1123+2){if(!confirm('Die Zusammenfassung könnte länger als eine A4-Seite sein. Trotzdem drucken?'))return;}window.print();}finally{summary.hidden=hidden;}}catch(e){status(e.message);}};
-$('download').onclick=async()=>{try{if(!validateExport())return;const response=await fetch('./expose.css');if(!response.ok)throw new Error('Design konnte nicht geladen werden.');downloadFile(buildStandalone(normalizeProject(p),await response.text()),'expose.html','text/html;charset=utf-8');status('HTML heruntergeladen. Lade die Datei auf deinen Webspace hoch.');}catch(e){status(e.message);}};
+$('download').onclick=async()=>{try{if(!validateExport())return;const response=await fetch('./expose.css?v=walkthrough');if(!response.ok)throw new Error('Design konnte nicht geladen werden.');downloadFile(buildStandalone(normalizeProject(p),await response.text()),'expose.html','text/html;charset=utf-8');status('HTML heruntergeladen. Lade die Datei auf deinen Webspace hoch.');}catch(e){status(e.message);}};
 try{const transfer=sessionStorage.getItem('malaber-floor-plan-v1');if(transfer){const data=JSON.parse(transfer);p=normalizeProject({...p,...data});sessionStorage.removeItem('malaber-floor-plan-v1');changed();status('3D-Modell vom Wohnungsplaner übernommen.');}}catch(e){status('Modell konnte nicht übernommen werden: '+e.message);}
 sync();
 // Show starter examples on first visit, without replacing an in-progress project.

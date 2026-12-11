@@ -1,11 +1,22 @@
-import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js?v=2';
-import {drawPlan,sceneImage} from './scene.js?v=2';
-import {furnitureData} from './furniture-data.js';
+import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js?v=walkthrough';
+import {drawPlan,sceneImage} from './scene.js?v=walkthrough';
+import {furnitureData} from './furniture-data.js?v=walkthrough';
+import {attachWalkthrough, isFitting, walkthroughMarkup, walkthroughModel} from './walkthrough.js';
 
 const $=id=>document.getElementById(id);
 const objects=$('objects');
 const view=$('view');
 const emptyView=$('empty-view');
+view.insertAdjacentHTML('afterend',walkthroughMarkup());
+const walk=attachWalkthrough(view.parentElement,view);
+let displayModel;
+function visibleModel() {
+  const furnished=$('furnishing').value==='furnished';
+  if(displayModel?.source!==model||displayModel.furnished!==furnished) {
+    displayModel={source:model,furnished,plan:walkthroughModel(model,furnished)};
+  }
+  return displayModel.plan;
+}
 let model={version:2,items:[]};
 const presets={
   room:[4,3,0,'#c09f78'],wall:[4,.15,2.5,'#f2eee6'],door:[.9,.15,2.08,'#c09f78'],
@@ -23,7 +34,8 @@ const catalogNames={
   kitchenCabinetDrawer:'Küchenunterschrank mit Schubladen',kitchenCabinet:'Küchenunterschrank',
   kitchenCabinetUpperDouble:'Küchenoberschrank',kitchenFridgeBuiltIn:'Kühlschrank-Einbauschrank',kitchenFridge:'Kühlschrank',
   kitchenSink:'Küchenspüle',kitchenStoveElectric:'Kochfeld und Ofen',kitchenHobCabinet:'Unterschrank mit Induktionskochfeld',
-  kitchenOvenTower:'Hochschrank mit Backofen',desk:'Arbeitstisch',washer:'Waschmaschine',
+  kitchenOvenTower:'Hochschrank mit Backofen',kitchenRun:'Einbauküche mit Spüle und Induktion',
+  kitchenWorktop:'Arbeitsplatte mit drei Stützen',desk:'Arbeitstisch',washer:'Waschmaschine',
   bathroomSink:'Waschtisch',toilet:'WC'
 };
 function status(message,error=false) {
@@ -33,9 +45,17 @@ function status(message,error=false) {
 }
 let pendingFrame=0;
 function draw(){
-  if(model.items.length) drawPlan(view,model,+$('angle').value,$('mode').value,$('walls').value,+$('elevation').value);
+  const mode=$('mode').value;
+  const walking=mode==='walk'&&model.items.length>0;
+  for(const id of ['angle','walls','elevation']) $(id).disabled=walking;
+  view.classList.toggle('editable-plan',mode==='2d');
+  if(walking) {
+    walk.show(visibleModel());
+    return;
+  }
+  walk.hide();
+  if(model.items.length) drawPlan(view,visibleModel(),+$('angle').value,mode,$('walls').value,+$('elevation').value);
   else if(emptyView.parentElement!==view) view.replaceChildren(emptyView);
-  view.classList.toggle('editable-plan',$('mode').value==='2d');
 }
 function scheduleDraw(){
   if(!pendingFrame) pendingFrame=requestAnimationFrame(()=>{pendingFrame=0;draw();});
@@ -99,20 +119,22 @@ function refresh(expanded=new Set()){
       if(options) for(const [value,name] of Object.entries(options)) input.add(new Option(name,value));
       else if(isOutline) {input.rows=2;input.placeholder='[[0,0],[1,0],[1,1],[0,1]]';l.className='outline-field';}
       else {
-        input.type=key==='color'?'color':key==='label'?'text':'number';
+        input.type=key==='color'?'color':key==='label'?'text':key==='fixed'?'checkbox':'number';
         input.maxLength=60;
         if(input.type==='number')input.step=key==='panes'?'1':'any';
       }
       if(key==='asset') l.className='asset-field';
+      if(key==='fixed') l.className='fixed-field';
       const defaults={material:'plain',rotation:0,z:model.version===1&&o.kind==='window'?.8:0,panes:1,transom:'',header:''};
       input.value=isOutline?(o.outline?JSON.stringify(o.outline):''):o[key]??defaults[key]??'';
+      if(key==='fixed') input.checked=isFitting(o);
       input.addEventListener('change',()=>{
-        let value=input.value;
+        let value=key==='fixed'?input.checked:input.value;
         if(isOutline&&value.trim()) {
           try {value=JSON.parse(value);} catch {status('Der Umriss braucht eine Liste von [x,y]-Paaren.',true);return;}
         } else if(input.type==='number'&&value!=='') value=input.valueAsNumber;
         // An empty outline, header or transom restores the default.
-        if(value===''&&['outline','header','transom'].includes(key)) value=undefined;
+        if(value===''&&['outline','header','transom','openPane'].includes(key)) value=undefined;
         // Legacy windows use a sill height of 0.8 m. Preserve it when other properties are edited.
         if(model.version===1) model=normalizeModel({version:2,items:model.items.map(item=>item.kind==='window'?{...item,z:.8}:item)});
         if(changeItem(i,key,value,input)) {
@@ -130,11 +152,13 @@ function refresh(expanded=new Set()){
     if(o.kind==='window') {
       control('z','Unterkante (m)');
       control('panes','Fensterflügel');
+      control('openPane','Offener Flügel im Rundgang');
       control('transom','Querstrebe (0,15–0,85 der Höhe)');
     }
     if(['door','window'].includes(o.kind)) control('header','Wandhöhe über der Öffnung (m)');
     if(o.kind==='furniture'||Object.hasOwn(furnitureData,o.asset)) control('asset','Möbelmodell',catalogNames);
     if(['bed','sofa','table','cabinet','furniture','custom'].includes(o.kind)) {
+      control('fixed','Fest eingebaut');
       control('rotation','Drehung (°)');
       control('z','Unterkante (m)');
     }
@@ -163,12 +187,12 @@ $('add').onclick=()=>{
   const items=model.version===1?model.items.map(item=>item.kind==='window'?{...item,z:.8}:item):model.items;
   const expanded=expandedCards();
   expanded.add(items.length);
-  model={version:2,items:[...items,{kind,label:names[kind],x:0,y:0,w,d,h,color,...(Object.hasOwn(defaultAssets,kind)?{asset:defaultAssets[kind]}:{})}]};
+  model={...model,version:2,items:[...items,{kind,label:names[kind],x:0,y:0,w,d,h,color,...(Object.hasOwn(defaultAssets,kind)?{asset:defaultAssets[kind]}:{})}]};
   refresh(expanded);objects.lastElementChild.querySelector('input').focus();
 };
 $('sample').onclick=()=>{if(!model.items.length||confirm('Aktuelles Modell durch Beispiel ersetzen?')){model=exampleModel();refresh();status('Beispiel geladen.');}};
 $('clear').onclick=()=>{if(confirm('Alle Objekte entfernen?')){model={version:2,items:[]};refresh();status('Alle Objekte entfernt.');}};
-for(const id of ['angle','mode','walls','elevation'])$(id).addEventListener('input',scheduleDraw);
+for(const id of ['angle','mode','walls','elevation','furnishing'])$(id).addEventListener('input',scheduleDraw);
 // Drag individual objects in the top-down plan. Keep the original SVG scale until
 // release, otherwise auto-fit would change coordinates during a drag.
 let drag=null;
@@ -177,16 +201,17 @@ $('view').addEventListener('pointerdown',e=>{
  if($('mode').value!=='2d'||e.button!==0)return;
  const target=e.target.closest('[data-object]'),svg=$('view').querySelector('svg');
  if(!target||!svg?.dataset.scale)return;
- const index=Number(target.dataset.object);
+ const viewIndex=Number(target.dataset.object);
+ const index=model.items.indexOf(visibleModel().items[viewIndex]);
  if(!model.items[index])return;
  e.preventDefault();
- drag={id:e.pointerId,index,svg,scale:Number(svg.dataset.scale),start:svgPoint(svg,e),dx:0,dy:0};
+ drag={id:e.pointerId,index,viewIndex,svg,scale:Number(svg.dataset.scale),start:svgPoint(svg,e),dx:0,dy:0};
  $('view').setPointerCapture(e.pointerId);
 });
 $('view').addEventListener('pointermove',e=>{
  if(!drag||drag.id!==e.pointerId)return;
  const p=svgPoint(drag.svg,e);drag.dx=p.x-drag.start.x;drag.dy=p.y-drag.start.y;
- for(const el of drag.svg.querySelectorAll('[data-object="'+drag.index+'"]'))el.setAttribute('transform','translate('+drag.dx+' '+drag.dy+')');
+ for(const el of drag.svg.querySelectorAll('[data-object="' +drag.viewIndex+'"]'))el.setAttribute('transform','translate('+drag.dx+' '+drag.dy+')');
 });
 function finishDrag(e,commit){
  if(!drag||drag.id!==e.pointerId)return;
@@ -200,8 +225,8 @@ function finishDrag(e,commit){
 }
 $('view').addEventListener('pointerup',e=>finishDrag(e,true));
 $('view').addEventListener('pointercancel',e=>finishDrag(e,false));
-const image3D=()=>sceneImage(model,+$('angle').value,$('walls').value,+$('elevation').value);
-const fallbackSvg=()=>renderModel(model,+$('angle').value,'3d',$('walls').value,+$('elevation').value);
+const image3D=()=>sceneImage(visibleModel(),+$('angle').value,$('walls').value,+$('elevation').value);
+const fallbackSvg=()=>renderModel(visibleModel(),+$('angle').value,'3d',$('walls').value,+$('elevation').value);
 $('png').onclick=async()=>{
  try{
   const image=image3D();
@@ -223,5 +248,5 @@ $('svg').onclick=()=>{
   downloadFile(svg,'floor-plan.svg','image/svg+xml');
 };
 $('load').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>500000)throw new Error('Datei zu groß.');model=normalizeModel(JSON.parse(await file.text()));refresh();status('Projekt geöffnet.');}catch(err){status(err.message,true);}finally{e.target.value='';}};
-$('transfer').onclick=()=>{try{sessionStorage.setItem('malaber-floor-plan-v1',JSON.stringify({model,angle:+$('angle').value,elevation:+$('elevation').value,walls:$('walls').value}));location.href='../expose/';}catch(e){status('Browser-Speicher nicht verfügbar. Bitte JSON exportieren.',true);}};
+$('transfer').onclick=()=>{try{sessionStorage.setItem('malaber-floor-plan-v1',JSON.stringify({model,angle:+$('angle').value,elevation:+$('elevation').value,walls:$('walls').value,furnishing:$('furnishing').value}));location.href='../expose/';}catch(e){status('Browser-Speicher nicht verfügbar. Bitte JSON exportieren.',true);}};
 refresh();

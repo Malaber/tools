@@ -1,5 +1,5 @@
-import {defaultProject,normalizeProject} from './core.js';
-import {exampleModel} from '../floor-planner/model.js';
+import {defaultProject,normalizeProject} from './core.js?v=walkthrough';
+import {exampleModel} from '../floor-planner/model.js?v=walkthrough';
 
 import {stockPhotos} from './example-photos.js';
 

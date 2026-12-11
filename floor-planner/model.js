@@ -1,5 +1,5 @@
 import {footprint, triangulate} from './geometry.js';
-import {furnitureData} from './furniture-data.js';
+import {furnitureData} from './furniture-data.js?v=walkthrough';
 
 export function normalizeModel(input) {
   if (!input || ![1, 2].includes(input.version) || !Array.isArray(input.items) || input.items.length > 200) {
@@ -16,7 +16,7 @@ export function normalizeModel(input) {
     if (!Array.isArray(p) || p.length !== 2) throw new Error('Ungültiger Eckpunkt.');
     return p.map(v => num(v, 0, 1));
   };
-  return {version: input.version, items: input.items.map(o => {
+  const model = {version: input.version, items: input.items.map(o => {
     if (!o || !kinds.includes(o.kind)) throw new Error('Unbekannter Objekttyp.');
     const item = {kind:o.kind, label:String(o.label ?? '').slice(0,60), x:num(o.x,-50,50), y:num(o.y,-50,50), w:num(o.w,.05,30), d:num(o.d,.05,30), h:num(o.h,0,6), color:/^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#d5c5a9'};
     if (!v2) return item;
@@ -33,14 +33,29 @@ export function normalizeModel(input) {
       item.panes = num(o.panes,1,6);
       if (!Number.isInteger(item.panes)) throw new Error('Ungültige Anzahl Fensterflügel.');
     }
+    if (o.openPane !== undefined && o.kind === 'window') {
+      item.panes ??= 1;
+      item.openPane = num(o.openPane,1,item.panes);
+      if (!Number.isInteger(item.openPane) || (item.z ?? 0) > .05) throw new Error('Ein Durchgang braucht einen bodentiefen Fensterflügel.');
+    }
     if (o.transom !== undefined && o.kind === 'window') item.transom = num(o.transom,.15,.85);
     if (o.finishSide !== undefined && ['wall','room'].includes(o.kind)) item.finishSide = ['north','south','east','west'].includes(o.finishSide) ? o.finishSide : 'all';
     if (['plain','oak','tile-light','tile-dark','deck','plaster','wall-tile','wall-tile-low'].includes(o.material)) item.material = o.material;
     if (Object.hasOwn(furnitureData, o.asset) && !['room','wall','window','door','railing','glass'].includes(o.kind)) item.asset = o.asset;
     if (o.kind === 'furniture' && !item.asset) throw new Error('Unbekanntes Möbelmodell.');
     if (o.mirror === true && item.asset) item.mirror = true;
+    if (typeof o.fixed === 'boolean' && ['bed','sofa','table','cabinet','custom','furniture'].includes(o.kind)) item.fixed = o.fixed;
     return item;
   })};
+  if (v2 && input.ceilingHeight !== undefined) model.ceilingHeight=num(input.ceilingHeight,1.9,6);
+  if (v2 && input.tour !== undefined) {
+    if (!Array.isArray(input.tour) || input.tour.length < 2 || input.tour.length > 80) throw new Error('Eine Tour braucht 2 bis 80 Wegpunkte.');
+    model.tour=input.tour.map(pair=>{
+      if(!Array.isArray(pair)||pair.length!==2) throw new Error('Ungültiger Wegpunkt.');
+      return pair.map(value=>num(value,-50,80));
+    });
+  }
+  return model;
 }
 export function renderModel(input, angle = 45, mode = '3d', walls = 'cutaway', elevation = 34) {
   const {version, items} = normalizeModel(input);

@@ -1,9 +1,10 @@
 import {footprint, triangulate} from './geometry.js';
-import {furnitureData} from './furniture-data.js';
-import {normalizeModel, renderModel} from './model.js?v=2';
+import {furnitureData} from './furniture-data.js?v=walkthrough';
+import {normalizeModel, renderModel} from './model.js?v=walkthrough';
 
-export function buildScene(model, walls, catalog) {
-  const opaque = [], transparent = [];
+export function buildScene(model, walls, catalog, walking=false) {
+  const opaque = [], transparent = [], ceiling = [];
+  let solids=opaque;
   const surfaces = ['plain', 'oak', 'tile-light', 'tile-dark', 'deck', 'plaster', 'wall-tile', 'wall-tile-low'];
   const colors = new Map();
   const colorRGB = color => {
@@ -19,7 +20,7 @@ export function buildScene(model, walls, catalog) {
     const side = alpha < 1 ? 1 : .73 + .27 * Math.max(0, (.29*nx-.50*ny+.82*nz) / length);
     const rgb = colorRGB(color).map(value => value * side);
     const vertices = [a, b, c].flatMap(p => [...p, ...rgb, alpha, surface]);
-    if (alpha === 1) opaque.push(...vertices);
+    if (alpha === 1) solids.push(...vertices);
     else transparent.push({vertices, center: a.map((v, i) => (v + b[i] + c[i]) / 3)});
   }
   function prism(points, z, h, color, topSurface = 0, sideSurface = () => 0) {
@@ -103,6 +104,7 @@ export function buildScene(model, walls, catalog) {
     for(let i=0;i<count;i++) {
       const left=i*length/count, right=(i+1)*length/count;
       if (i) edge(left-bar/2,left+bar/2,half,base,height,frame);
+      if (walking && o.openPane === i+1) continue;
       if (o.transom) pane(left+bar,right-bar,base+bar,transom-bar/2);
       pane(left+bar,right-bar,o.transom?transom+bar/2:base+bar,top-bar);
     }
@@ -113,7 +115,90 @@ export function buildScene(model, walls, catalog) {
     for(let i=0;i<values.length;i++) values[i]=raw.charCodeAt(2*i) | (raw.charCodeAt(2*i+1)<<8);
     return values;
   };
+  function fittedKitchen(o,id) {
+    const turn=(o.rotation??0)*Math.PI/180, cos=Math.cos(turn), sin=Math.sin(turn);
+    const origin=o.z??0, wood='#b88a55', steel='#afb3b4', white=o.color;
+    const plan=(u,v)=>{
+      const x=(u-.5)*o.w,y=(v-.5)*o.d;
+      return [o.x+o.w/2+x*cos-y*sin,o.y+o.d/2+x*sin+y*cos];
+    };
+    const part=(x1,y1,x2,y2,z,h,color,material=0)=>{
+      prism([[x1,y1],[x2,y1],[x2,y2],[x1,y2]].map(p=>plan(...p)),origin+z,h,color,material===9?8:material,()=>material===9?9:0);
+    };
+    if(id==='kitchenWorktop') {
+      part(0,0,1,1,o.h-.038,.038,wood,8);
+      const halfX=Math.min(.09,.022/o.w),halfY=Math.min(.18,.022/o.d);
+      for(const x of [.16,.5,.84]) part(x-halfX,.19-halfY,x+halfX,.19+halfY,0,o.h-.038,steel);
+      return;
+    }
+    const worktop=o.h;
+    const top=worktop-.038;
+    part(.015,.1,.985,.99,0,.085,'#dbd9d3');
+    part(0,.05,1,1,.085,top-.085,white);
+    const width=1/3;
+    for(let i=0;i<3;i++) {
+      const left=i*width+.003,right=(i+1)*width-.003, middle=(left+right)/2;
+      const drawers=i===0||i===2?3:1;
+      const height=(top-.1)/drawers;
+      for(let j=0;j<drawers;j++) {
+        const base=.096+j*height;
+        part(left,0,right,.042,base+.008,height-.012,white);
+        part(middle-.041,-.020,middle+.041,.003,base+height-.072,.014,steel);
+      }
+    }
+    // Same wood across the run, with only the basin cut out of its surface.
+    const inset=[.068,.15,.285,.76];
+    const [a,b,c,d]=inset;
+    for(const [x1,y1,x2,y2] of [[0,0,a,1],[c,0,1,1],[a,0,c,b],[a,d,c,1]]) {
+      part(x1,y1,x2,y2,top,.038,wood,8);
+    }
+    part(0,.965,1,1,worktop,.48,wood,9);
+    const contours=[[a,b],[c,b],[c,d],[a,d]];
+    const basinRim=contours.map(p=>[...plan(...p),origin+worktop]);
+    const basinBottom=[[a+.022,b+.07],[c-.022,b+.07],[c-.022,d-.07],[a+.022,d-.07]]
+      .map(p=>[...plan(...p),origin+worktop-.026]);
+    for(let i=0;i<4;i++) {
+      const j=(i+1)%4;
+      triangle(basinRim[i],basinBottom[j],basinRim[j],steel);
+      triangle(basinRim[i],basinBottom[i],basinBottom[j],steel);
+    }
+    triangle(basinBottom[0],basinBottom[1],basinBottom[2],'#91999b');
+    triangle(basinBottom[0],basinBottom[2],basinBottom[3],'#91999b');
+    const faucet=(v,z)=>{
+      const point=plan(.178,v);
+      return [...point,origin+worktop+z];
+    };
+    const profile=[[.85,0],[.85,.19],[.82,.245],[.73,.27],[.65,.24],[.63,.19]];
+    const rings=profile.map(([v,z],i)=>{
+      const [x,y,h]=faucet(v,z);
+      const [prev,next]=[profile[Math.max(0,i-1)],profile[Math.min(profile.length-1,i+1)]];
+      const slope=Math.atan2(next[1]-prev[1],(next[0]-prev[0])*o.d);
+      return Array.from({length:8},(_,j)=>{
+        const angle=j*Math.PI/4,u=.012*Math.cos(angle),r=.012*Math.sin(angle);
+        return [x+u*cos+r*Math.sin(slope)*sin,y+u*sin-r*Math.sin(slope)*cos,h+r*Math.cos(slope)];
+      });
+    });
+    for(let i=1;i<rings.length;i++) {
+      for(let j=0;j<8;j++) {
+        const k=(j+1)%8;
+        triangle(rings[i-1][j],rings[i][j],rings[i][k],steel);
+        triangle(rings[i-1][j],rings[i][k],rings[i-1][k],steel);
+      }
+    }
+    part(.69,.13,.955,.91,worktop,.008,'#292a2b');
+    for(const x of [.735,.88]) for(const y of [.26,.61]) {
+      const [cx,cy]=plan(x,y),z=origin+worktop+.009;
+      const ring=Array.from({length:16},(_,i)=>{
+        const t=i*Math.PI/8;
+        return [cx+.077*Math.cos(t),cy+.077*Math.sin(t)];
+      });
+      const center=[cx,cy,z], pigment='#37393a';
+      ring.forEach((v,i)=>triangle(center,[...v,z],[...ring[(i+1)%16],z],pigment));
+    }
+  }
+
   function mesh(o, id) {
+    if (catalog[id].builtin) {fittedKitchen(o,id);return;}
     if (!decoded.has(id)) {
       const asset=catalog[id];
       decoded.set(id,{tint:asset.tint,vertices:uint16(asset.vertices),groups:asset.groups.map(([slot,color,indices])=>[slot,color,uint16(indices)])});
@@ -128,7 +213,7 @@ export function buildScene(model, walls, catalog) {
     for(const [slot,original,indices] of asset.groups) {
       const isKitchen=id.startsWith('kitchen');
       const color=slot===asset.tint ? o.color : isKitchen&&slot==='woodDark' ? '#ddd9d2'
-        : isKitchen&&slot==='metalDark' ? '#343738' : slot==='carpet' ? '#b5beb2'
+        : isKitchen&&slot==='metal' ? '#a4a8aa' : isKitchen&&slot==='metalDark' ? '#343738' : slot==='carpet' ? '#b5beb2'
         : slot==='carpetWhite' ? '#f3f1ea' : original;
       for(let i=0;i<indices.length;i+=3) {
         const [a,b,c]=indices.subarray(i,i+3);
@@ -157,7 +242,13 @@ export function buildScene(model, walls, catalog) {
       else prism(footprint(o),o.z??0,o.h,o.color,surface);
     }
   }
-  return {opaque:new Float32Array(opaque),transparent};
+  if(walking) {
+    solids=ceiling;
+    for(const o of model.items) {
+      if(o.kind==='room'&&o.material!=='deck') prism(footprint(o),model.ceilingHeight??2.5,.05,'#f2eee6');
+    }
+  }
+  return {opaque:new Float32Array(opaque),transparent,ceiling:new Float32Array(ceiling)};
 }
 
 export function createScenePainter(document, catalog) {
@@ -262,9 +353,15 @@ export function createScenePainter(document, catalog) {
         tone=0.86+0.12*joint(xy/vec2(2.8,0.15),0.012)+0.05*hash(floor(xy/vec2(2.8,0.15)));
       } else if(finish>4.5 && finish<5.5) {
         tone=0.985+0.024*hash(floor(world.xy*71.0+world.z*157.0));
-      } else if(finish>5.5 && (finish<6.5||world.z<1.18)) {
+      } else if(finish>5.5 && finish<7.5 && (finish<6.5||world.z<1.18)) {
         vec2 uv=vec2(world.x+world.y,world.z);
         tone=0.85+0.15*joint(uv/vec2(0.55,0.29),0.011);
+      } else if(finish>7.5) {
+        vec2 uv=finish>8.5?vec2(world.x+world.y,world.z):xy.yx;
+        float strip=floor(uv.y/0.048);
+        float grain=sin(uv.y*280.0+sin(uv.x*20.0)*1.8);
+        float board=hash(vec2(floor(uv.x/0.43+hash(vec2(strip,2.0))),strip));
+        tone=0.89+0.17*board+0.021*grain;
       }
       vec3 lit=color.rgb*tone;
       vec3 ambient=lit*vec3(0.72,0.75,0.80);
@@ -276,6 +373,7 @@ export function createScenePainter(document, catalog) {
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   const opaqueBuffer=gl.createBuffer();
   const glassBuffer=gl.createBuffer();
+  const ceilingBuffer=gl.createBuffer();
   for(let attribute=0;attribute<3;attribute++) gl.enableVertexAttribArray(attribute);
   function bindGeometry(buffer) {
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -361,22 +459,45 @@ export function createScenePainter(document, catalog) {
     ]);
   }
 
+  function perspective(camera, width, height) {
+    const {x,y,yaw,pitch}=camera, eye=[x,y,1.65];
+    const c=Math.cos(yaw), s=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
+    const right=[-s,c,0], up=[-c*sp,-s*sp,cp], back=[-c*cp,-s*cp,-sp];
+    const focal=1/Math.tan(Math.PI/6), sx=focal*height/width, sy=focal;
+    const near=.04,far=220,sz=-(far+near)/(far-near),offset=-2*far*near/(far-near);
+    const depth=dot(eye,back);
+    return {
+      n:back,
+      matrix:new Float32Array([
+        right[0]*sx,up[0]*sy,back[0]*sz,-back[0],
+        right[1]*sx,up[1]*sy,back[1]*sz,-back[1],
+        right[2]*sx,up[2]*sy,back[2]*sz,-back[2],
+        -dot(eye,right)*sx,-dot(eye,up)*sy,offset-depth*sz,depth
+      ])
+    };
+  }
+
   const lightBasis=basis(150,55);
   const unlitMatrix=new Float32Array(16);
-  let lastModel,lastWalls,scene,lightMatrix=unlitMatrix;
-  return (target,model,angle,walls,elevation) => {
+  let lastModel,lastWalls,lastWalking,scene,lightMatrix=unlitMatrix;
+  return (target,model,angle,walls,elevation,walk=null) => {
     if(gl.isContextLost()) return false;
-    const changed=model!==lastModel||walls!==lastWalls;
+    const walking=Boolean(walk);
+    const changed=model!==lastModel||walls!==lastWalls||walking!==lastWalking;
     if(changed) {
-      scene=buildScene(model,walls,catalog);
-      lastModel=model;lastWalls=walls;
+      scene=buildScene(model,walls,catalog,walking);
+      lastModel=model;lastWalls=walls;lastWalking=walking;
     }
-    const {opaque,transparent}=scene;
+    const {opaque,transparent,ceiling}=scene;
     if(!opaque.length&&!transparent.length) return false;
 
     const width=target.width,height=target.height;
     if(canvas.width!==width) canvas.width=width;
     if(canvas.height!==height) canvas.height=height;
+    if(changed&&ceiling.length) {
+      bindGeometry(ceilingBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER,ceiling,gl.STATIC_DRAW);
+    }
     bindGeometry(opaqueBuffer);
     if(changed) {
       gl.bufferData(gl.ARRAY_BUFFER,opaque,gl.STATIC_DRAW);
@@ -388,22 +509,35 @@ export function createScenePainter(document, catalog) {
         gl.uniformMatrix4fv(shadowPass.projection,false,lightMatrix);
         gl.clearColor(1,0,0,1);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        // At eye level the shadow texels are easier to see. Use the back faces
+        // of solid casters to avoid projecting a surface's depth onto itself.
+        if(walking) {
+          gl.frontFace(gl.CW);
+          gl.cullFace(gl.FRONT);
+          gl.enable(gl.CULL_FACE);
+        }
         gl.drawArrays(gl.TRIANGLES,0,opaque.length/8);
+        gl.disable(gl.CULL_FACE);
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       }
     }
 
-    const camera=basis(Number(angle)||0,Math.min(80,Math.max(15,Number(elevation)||34)));
+    const orbit=basis(Number(angle)||0,Math.min(80,Math.max(15,Number(elevation)||34)));
+    const camera=walking?perspective(walk,width,height):{n:orbit[2],matrix:fit(scene,orbit,width,height,.90)};
     gl.useProgram(program);
-    gl.uniformMatrix4fv(projection,false,fit(scene,camera,width,height,.90));
+    gl.uniformMatrix4fv(projection,false,camera.matrix);
     gl.uniformMatrix4fv(lightProjection,false,lightMatrix);
     gl.uniform1f(shadowTexel,shadowPass?1/shadowSize:0);
     gl.viewport(0,0,width,height);
     gl.clearColor(.947,.943,.926,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES,0,opaque.length/8);
+    if(ceiling.length) {
+      bindGeometry(ceilingBuffer);
+      gl.drawArrays(gl.TRIANGLES,0,ceiling.length/8);
+    }
     if(transparent.length) {
-      const n=camera[2];
+      const n=camera.n;
       const blended=new Float32Array(transparent.slice().sort((a,b)=>dot(a.center,n)-dot(b.center,n)).flatMap(face=>face.vertices));
       gl.enable(gl.BLEND);
       gl.depthMask(false);
@@ -420,26 +554,37 @@ export function createScenePainter(document, catalog) {
 }
 
 let painter;
+export function paintModel(target,model,angle,walls,elevation,walk=null) {
+  const canvas=target.querySelector('canvas')??target.ownerDocument.createElement('canvas');
+  const pixelRatio=Math.min(1.5,target.ownerDocument.defaultView?.devicePixelRatio??1);
+  const width=walk?Math.round(Math.max(320,Math.min(1000,target.clientWidth*pixelRatio))):1200;
+  const height=Math.round(width*.65);
+  if(canvas.width!==width) canvas.width=width;
+  if(canvas.height!==height) canvas.height=height;
+  canvas.setAttribute('role','img');
+  canvas.setAttribute('aria-label',walk?'Grundriss aus Augenhöhe':'3D-Grundriss');
+  try {
+    painter ??= createScenePainter(target.ownerDocument, furnitureData) || false;
+    if(painter && painter(canvas,model,angle,walls,elevation,walk)) {
+      if(canvas.parentElement!==target) target.replaceChildren(canvas);
+      return true;
+    }
+  } catch {
+    painter=false;
+  }
+  return false;
+}
+export function drawWalkthrough(target,model,camera) {
+  return paintModel(target,model,0,'full',0,camera);
+}
 export function drawPlan(target, model, angle, mode, walls, elevation) {
   if (mode === '2d' || !model.items.length) {
     target.innerHTML=renderModel(model,angle,mode,walls,elevation);
     return;
   }
-  const canvas=target.querySelector('canvas')??target.ownerDocument.createElement('canvas');
-  canvas.width=1200;
-  canvas.height=780;
-  canvas.setAttribute('role','img');
-  canvas.setAttribute('aria-label','3D-Grundriss');
-  try {
-    painter ??= createScenePainter(target.ownerDocument, furnitureData) || false;
-    if(painter && painter(canvas,model,angle,walls,elevation)) {
-      if(canvas.parentElement!==target) target.replaceChildren(canvas);
-      return;
-    }
-  } catch {
-    painter=false;
+  if(!paintModel(target,model,angle,walls,elevation)) {
+    target.innerHTML=renderModel(model,angle,'3d',walls,elevation);
   }
-  target.innerHTML=renderModel(model,angle,'3d',walls,elevation);
 }
 
 let still;
@@ -465,12 +610,12 @@ export function sceneImage(model,angle,walls,elevation) {
   return '';
 }
 
-export function standaloneSceneScript(model, attachViewer) {
+export function standaloneSceneScript(model, attachViewer, controls=[]) {
   const ids=new Set();
   for(const item of model.items) {
     if(item.asset) ids.add(item.asset);
   }
   const catalog=Object.fromEntries([...ids].map(id=>[id,furnitureData[id]]));
-  const declarations=[footprint,triangulate,normalizeModel,renderModel,buildScene,createScenePainter,drawPlan,attachViewer];
+  const declarations=[footprint,triangulate,normalizeModel,renderModel,buildScene,createScenePainter,paintModel,drawPlan,drawWalkthrough,...controls,attachViewer];
   return 'let painter;const furnitureData='+JSON.stringify(catalog)+';'+declarations.map(fn=>fn.toString()).join('\n');
 }

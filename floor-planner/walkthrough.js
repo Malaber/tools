@@ -1,0 +1,277 @@
+import {footprint} from './geometry.js';
+import {drawWalkthrough} from './scene.js?v=walkthrough';
+
+export function isFitting(item) {
+  return item.fixed ?? (item.asset?.startsWith('kitchen') || ['bathroomSink', 'toilet'].includes(item.asset));
+}
+
+export function walkthroughModel(model, furnished) {
+  if (furnished) return model;
+  const furniture = ['bed', 'sofa', 'table', 'cabinet', 'custom', 'furniture'];
+  return {...model, items: model.items.filter(item => {
+    if (!furniture.includes(item.kind)) return true;
+    return isFitting(item);
+  })};
+}
+
+export function walkableArea(model) {
+  const floors = [], obstacles = [];
+  const radius = .11;
+  for (const item of model.items) {
+    if (item.kind === 'room' || item.kind === 'door') {
+      floors.push(footprint(item));
+    } else if (item.kind === 'window' && item.openPane) {
+      const alongX = item.w >= item.d;
+      const key = alongX ? 'x' : 'y', size = alongX ? 'w' : 'd';
+      const span = item[size] / item.panes;
+      const start = (item.openPane - 1) * span, end = start + span;
+      floors.push(footprint({...item, [key]:item[key]+start, [size]:span}));
+      if (start > 0) obstacles.push(footprint({...item, [size]:start}));
+      if (end < item[size] - .0001) {
+        obstacles.push(footprint({...item, [key]:item[key]+end, [size]:item[size]-end}));
+      }
+    } else if ((item.z ?? 0) < .95 && item.h > .09) {
+      obstacles.push(footprint(item));
+    }
+  }
+
+  function contains(polygon, x, y) {
+    let inside = false;
+    for (let i=0, j=polygon.length-1; i<polygon.length; j=i++) {
+      const [a,b]=polygon[i], [c,d]=polygon[j];
+      if ((b>y)!==(d>y) && x < (c-a)*(y-b)/(d-b)+a) inside=!inside;
+    }
+    return inside;
+  }
+  function isNear(polygon,x,y) {
+    if (contains(polygon,x,y)) return true;
+    return polygon.some(([a,b],i) => {
+      const [c,d]=polygon[(i+1)%polygon.length];
+      const u=c-a, v=d-b, lengthSquared=u*u+v*v;
+      const t=lengthSquared ? Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/lengthSquared)) : 0;
+      return (x-a-t*u)**2+(y-b-t*v)**2 < radius**2;
+    });
+  }
+  function clear(x,y) {
+    return floors.some(floor=>contains(floor,x,y)) && !obstacles.some(block=>isNear(block,x,y));
+  }
+  function start() {
+    const route=model.tour;
+    if (route?.length && clear(...route[0])) {
+      const [[x,y],[a,b]]=route;
+      return {x,y,yaw:Math.atan2(b-y,a-x),pitch:0};
+    }
+    // Try the centre of each floor, then the open part of its footprint.
+    for(const o of model.items.filter(item=>item.kind==='room')) {
+      const cx=o.x+o.w/2, cy=o.y+o.d/2;
+      if(clear(cx,cy)) return {x:cx,y:cy,yaw:0,pitch:0};
+      for(let y=o.y+.15;y<o.y+o.d;y+=.35) {
+        for(let x=o.x+.15;x<o.x+o.w;x+=.35) {
+          if(clear(x,y)) return {x,y,yaw:0,pitch:0};
+        }
+      }
+    }
+    return null;
+  }
+  return {clear,start};
+}
+
+export function walkthroughMarkup() {
+  return `<div class="walk-controls" data-walk-controls hidden>
+    <div class="walk-options">
+      <button data-tour type="button" hidden>Tour starten</button>
+      <button data-reset-walk type="button">Zum Start</button>
+    </div>
+    <div class="walk-directions" role="group" aria-label="Bewegung">
+      <button data-move="left" type="button" aria-label="Nach links gehen">←</button>
+      <button data-move="forward" type="button" aria-label="Vorwärts gehen">↑</button>
+      <button data-move="back" type="button" aria-label="Rückwärts gehen">↓</button>
+      <button data-move="right" type="button" aria-label="Nach rechts gehen">→</button>
+    </div>
+    <p class="walk-help">Zum Umsehen ziehen. Zum Gehen WASD oder die Richtungstasten unter der Ansicht nutzen.</p>
+    <p class="walk-status" data-walk-status role="status"></p>
+  </div>`;
+}
+
+export function attachWalkthrough(root, view) {
+  const panel=root.querySelector('[data-walk-controls]');
+  const tourButton=panel.querySelector('[data-tour]');
+  const message=panel.querySelector('[data-walk-status]');
+  const doc=view.ownerDocument;
+  const win=doc.defaultView;
+  const held=new Set();
+  const keys={w:'forward',a:'left',s:'back',d:'right',arrowup:'forward',arrowdown:'back',arrowleft:'turn-left',arrowright:'turn-right'};
+  let source,model,area,camera,route,drag,frame,last=0,active=false;
+  const status=text=>{message.textContent=text;};
+  function render() {
+    if (!camera || !drawWalkthrough(view,model,camera)) {
+      status(camera?'Für den Rundgang wird WebGL benötigt.':'Füge einen begehbaren Boden hinzu.');
+      return false;
+    }
+    status('');
+    return true;
+  }
+  function stopTour() {
+    route=null;
+    tourButton.textContent='Tour starten';
+    tourButton.setAttribute('aria-pressed','false');
+  }
+  function pulse() {
+    if (!frame && active) {
+      last=win.performance.now();
+      frame=win.requestAnimationFrame(update);
+    }
+  }
+  function step(x,y) {
+    if(area.clear(camera.x+x,camera.y+y)) {
+      camera.x+=x;
+      camera.y+=y;
+      return true;
+    }
+    return false;
+  }
+  function travel(seconds) {
+    if(route) {
+      const [x,y]=model.tour[route.index];
+      const vx=x-camera.x, vy=y-camera.y;
+      const distance=Math.hypot(vx,vy);
+      const yaw=Math.atan2(vy,vx);
+      camera.yaw+=Math.atan2(Math.sin(yaw-camera.yaw),Math.cos(yaw-camera.yaw))*Math.min(1,seconds*6);
+      if(distance<=.9*seconds) {
+        if(area.clear(x,y)) {camera.x=x;camera.y=y;}
+        if(++route.index>=model.tour.length) stopTour();
+      } else {
+        const scale=.9*seconds/distance;
+        if(!step(vx*scale,vy*scale)) {
+          stopTour();
+          return 'Hier kannst du den Rundgang manuell fortsetzen.';
+        }
+      }
+      return '';
+    }
+    const turn=Number(held.has('turn-right'))-Number(held.has('turn-left'));
+    const forward=Number(held.has('forward'))-Number(held.has('back'));
+    const lateral=Number(held.has('right'))-Number(held.has('left'));
+    camera.yaw+=turn*seconds*1.6;
+    if(forward||lateral) {
+      const scale=1.35*seconds/Math.hypot(forward,lateral);
+      const c=Math.cos(camera.yaw),s=Math.sin(camera.yaw);
+      const dx=(c*forward-s*lateral)*scale,dy=(s*forward+c*lateral)*scale;
+      if(!step(dx,dy)) {step(dx,0);step(0,dy);}
+    }
+    return '';
+  }
+  function update(now) {
+    frame=0;
+    if(!active||!camera) return;
+    if(!view.isConnected) {held.clear();stopTour();return;}
+    const seconds=Math.min(.10,(now-last)/1000);
+    last=now;
+    const note=travel(seconds);
+    if(render()&&note) status(note);
+    if(route||held.size) frame=win.requestAnimationFrame(update);
+  }
+  function reset() {
+    stopTour();
+    camera=area.start();
+    render();
+  }
+  function setModel(next) {
+    source=next;
+    model=source;
+    area=walkableArea(model);
+    tourButton.hidden=!model.tour?.length;
+    if(!camera||!area.clear(camera.x,camera.y)) camera=area.start();
+    render();
+  }
+  panel.querySelector('[data-reset-walk]').addEventListener('click',reset);
+  tourButton.addEventListener('click',()=>{
+    if(route) {stopTour();return;}
+    if(!model.tour||!area.clear(...model.tour[0])) {status('Der Startpunkt der Tour ist blockiert.');return;}
+    held.clear();
+    const [[x,y],[a,b]]=model.tour;
+    camera={x,y,yaw:Math.atan2(b-y,a-x),pitch:0};
+    route={index:1};
+    tourButton.textContent='Tour anhalten';
+    tourButton.setAttribute('aria-pressed','true');
+    pulse();
+  });
+  for(const button of panel.querySelectorAll('[data-move]')) {
+    const direction=button.dataset.move;
+    button.addEventListener('pointerdown',event=>{
+      if(!camera||event.button!==0) return;
+      stopTour();
+      button.setPointerCapture(event.pointerId);
+      held.add(direction);
+      travel(.09);
+      render();
+      pulse();
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture']) {
+      button.addEventListener(type,()=>held.delete(direction));
+    }
+    button.addEventListener('click',event=>{
+      if(event.detail===0&&camera) {
+        stopTour();
+        held.add(direction);
+        travel(.15);
+        held.delete(direction);
+        render();
+      }
+    });
+  }
+  view.addEventListener('keydown',event=>{
+    const action=keys[event.key.toLowerCase()];
+    if(!active||!camera||!action||event.ctrlKey||event.metaKey||event.altKey) return;
+    event.preventDefault();
+    stopTour();
+    held.add(action);
+    pulse();
+  });
+  view.addEventListener('keyup',event=>held.delete(keys[event.key.toLowerCase()]));
+  view.addEventListener('blur',()=>held.clear());
+  view.addEventListener('pointerdown',event=>{
+    if(!active||!camera||event.button!==0) return;
+    stopTour();
+    view.focus({preventScroll:true});
+    view.setPointerCapture(event.pointerId);
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+  });
+  view.addEventListener('pointermove',event=>{
+    if(!drag||drag.id!==event.pointerId) return;
+    camera.yaw+=(event.clientX-drag.x)*.006;
+    camera.pitch=Math.max(-1.3,Math.min(1.3,camera.pitch-(event.clientY-drag.y)*.006));
+    drag.x=event.clientX;
+    drag.y=event.clientY;
+    pulse();
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture']) {
+    view.addEventListener(type,event=>{if(drag?.id===event.pointerId)drag=null;});
+  }
+  return {
+    show(next) {
+      panel.hidden=false;
+      view.classList.add('walking-view');
+      view.tabIndex=0;
+      view.setAttribute('aria-label','Rundgang. WASD zum Gehen, ziehen zum Umsehen.');
+      if(!active||source!==next) {
+        active=true;
+        stopTour();
+        setModel(next);
+      }
+    },
+    hide() {
+      if(!active)return;
+      active=false;
+      drag=null;
+      held.clear();
+      stopTour();
+      if(frame)win.cancelAnimationFrame(frame);
+      frame=0;
+      panel.hidden=true;
+      view.classList.remove('walking-view');
+      view.removeAttribute('tabindex');
+      view.removeAttribute('aria-label');
+    }
+  };
+}

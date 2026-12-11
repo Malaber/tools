@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeModel,renderModel,exampleModel} from '../floor-planner/model.js';
 import {buildScene} from '../floor-planner/scene.js';
+import {walkableArea,walkthroughModel} from '../floor-planner/walkthrough.js';
 import {defaultProject,normalizeProject,renderSummary,buildStandalone,styledQR,safeURL} from '../expose/core.js';
 test('model validation and safe SVG projection',()=>{
  const m=exampleModel();
@@ -55,4 +56,26 @@ test('raised windows retain a solid sill up to the glazing in cutaway view', () 
  const vertices=Array.from({length:opaque.length/8},(_,i)=>opaque.subarray(i*8,i*8+3));
  assert.ok(vertices.some(([x,y,z])=>x===0&&y===0&&Math.abs(z-.95)<1e-6));
  assert.ok(transparent.length>0);
+});
+
+test('the unfurnished walkthrough keeps fixtures, accommodates an open balcony leaf and stops at glazing', () => {
+ const floor={kind:'room',x:0,y:0,w:4,d:2,h:0,color:'#bda07b'};
+ const window={kind:'window',x:4,y:0,w:.2,d:2,h:2.1,panes:2,openPane:2,color:'#f6f5ee'};
+ const bar={kind:'furniture',asset:'kitchenWorktop',x:1,y:0,w:1,d:.5,h:.9,fixed:true,color:'#bda07b'};
+ const chair={...bar,asset:'chairCushion',fixed:false,x:2,y:1};
+ const layout=normalizeModel({version:2,ceilingHeight:2.5,tour:[[.5,1.5],[4.5,1.5]],
+   items:[floor,{...floor,x:4.2,material:'deck'},window,bar,chair]});
+ const empty=walkthroughModel(layout,false);
+ const inside=walkableArea(empty);
+ assert.equal(empty.items.length,layout.items.length-1);
+ assert.equal(inside.clear(1.5,.25),false);
+ assert.equal(walkableArea(layout).clear(2.5,1.25),false);
+ assert.equal(inside.clear(2.5,1.25),true);
+ assert.equal(inside.clear(4.1,.5),false);
+ assert.equal(inside.clear(4.1,1.5),true);
+ assert.deepEqual(inside.start(),{x:.5,y:1.5,yaw:0,pitch:0});
+ assert.ok(buildScene(layout,'full',{},true).ceiling.length>0);
+ const project=defaultProject();project.model=layout;project.furnishing='fixed';
+ assert.equal(normalizeProject(project).furnishing,'fixed');
+ assert.match(buildStandalone(project,''),/function walkableArea/);
 });

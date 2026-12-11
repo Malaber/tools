@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Immobilien-Exposé</title>
   <meta name="description" content="Create a professional property flyer, printable PDF and standalone property website with photos, QR code and interactive 3D floor plan.">
-  <link rel="stylesheet" href="expose.css">
+  <link rel="stylesheet" href="expose.css?v=walkthrough">
   <link rel="stylesheet" href="../assets/property-studio.css">
   <link rel="stylesheet" href="editor.css">
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=walkthrough"></script>
 </head>
 <body>
 <main class="expose-editor property-studio">
@@ -43,6 +43,7 @@
         <label>3D-Projekt (JSON) <input id="model-file" type="file" accept=".json,application/json"></label>
         <p id="model-status" role="status">Kein Modell geladen.</p>
         <div class="form-grid"><label>3D-Drehung <input id="angle" type="range" min="0" max="360" value="45"></label><label>3D-Neigung <input id="elevation" type="range" min="15" max="80" value="34"></label><label>Wände <select id="walls"><option value="cutaway">Schnitt</option><option value="full">Voll</option><option value="none">Ausblenden</option></select></label></div>
+        <label>Möblierung im Exposé <select id="furnishing"><option value="furnished">Möbliert</option><option value="fixed">Nur Einbauten</option></select></label>
         <button id="remove-model" type="button">Modell entfernen</button>
       </fieldset>
       <fieldset id="presets-panel" data-section="design">

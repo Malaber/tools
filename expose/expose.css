@@ -5,3 +5,14 @@
 @media print{html,body{margin:0!important;padding:0!important;background:white!important}.site-nav,.site-header,.site-footer,.site-skip,.expose-editor>header,.editor-panel,.toolbar,.help,#status{display:none!important}.expose-editor,.workspace,.preview-panel,.preview-panel #preview{display:block!important;max-width:none!important;margin:0!important;padding:0!important;overflow:visible!important}.property{print-color-adjust:exact;-webkit-print-color-adjust:exact}.property .summary{display:flex!important;box-shadow:none;width:210mm;min-height:297mm;max-height:none;break-inside:avoid;margin:0!important}.property .online{display:none!important}.property .summary[hidden]{display:flex!important}}
 
 .property [data-model-view] canvas,.property .plan-still{display:block;width:100%;height:auto}.property .visual .plan-still{max-height:100%;object-fit:contain}
+
+.property .viewer-controls {margin: 0 0 12px}
+.property .walk-controls {display: grid;gap: 8px;padding: 12px 0 0}
+.property .walk-controls :is(.walk-options, .walk-directions) {display: flex;flex-wrap: wrap;gap: 8px}
+.property .walk-controls button {min-height: 40px;padding: 6px 12px;border: 1px solid #d6d7dc;border-radius: 6px;background: white;color: #243049;font: inherit;cursor: pointer}
+.property .walk-directions button {min-width: 44px;touch-action: none}
+.property .walk-controls .walk-help, .property .walk-controls .walk-status {margin: 0;font-size: 12px;color: #5e6572}
+.property .walk-status:empty {display: none}
+.property .walking-view {cursor: grab;touch-action: none}
+.property .walking-view:active {cursor: grabbing}
+.property .walking-view:focus-visible {outline: 2px solid #6734d1}
