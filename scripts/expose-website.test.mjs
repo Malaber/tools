@@ -65,10 +65,14 @@ test('the published gallery and flyer retain their individual photos, framing an
  const files=await buildWebsiteFiles(p,'',{
   assetNames:{extra:'balkon-seitenansicht'},
   previewName:'social-preview-123',
+  onlineSections:[{id:'rundgang',label:'Rundgang',html:'<section id="rundgang">Virtual Tour</section>'}],
   shareImage:async()=>new Uint8Array([255,216,255,217])
  });
  const html=decoder.decode(files['index.html']);
  const [online,summary]=html.split('<article class="summary"');
+ assert.match(online,/href="#rundgang"/);
+ assert.match(online,/<section id="rundgang">Virtual Tour<\/section>/);
+ assert.doesNotMatch(summary,/Virtual Tour/);
  assert.match(online,/images\/gallery-staircase.jpg/);
  assert.doesNotMatch(summary,/images\/gallery-staircase.jpg/);
  assert.match(summary,/src="images\/cover.jpg"[^>]+object-position:50% 64%/);

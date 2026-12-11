@@ -111,14 +111,14 @@ export function renderSummary(p,still){
  }
  return '<article class="summary" aria-label="Druckzusammenfassung">'+cover(p,true)+'<div class="summary-body">'+facts(f,true)+prices(f)+contact(f)+'</div>'+(visuals.length?'<div class="visuals" style="--visual-count:'+visuals.length+'">'+visuals.join('')+'</div>':'')+'<div class="summary-text">'+textBlock('Objekt',crop(f.summary||f.description,260))+textBlock('Lage',crop(f.summaryLocation||f.surroundings,180))+textBlock('Energieangaben',crop(f.energy,350))+'</div><footer class="property-footer"><span>'+escape(f.photoNote||crop(f.location,100))+'</span>'+(p.stockSlots?.length?'<span>Beispielbilder (Stockfotos)</span>':'')+'</footer></article>';
 }
-export function renderOnline(p,still){
+export function renderOnline(p,still,onlineSections=[]){
  const f=p.fields;
  const populated=photoEntries(p).filter(([key])=>p.photos[key]);
  const images=(populated.length>1?populated:populated.filter(([key])=>key!=='cover')).map(([key])=>imageFigure(p,key)).join('');
  const model=p.model?.items.length?'<section><h2>Interaktiver 3D-Grundriss</h2><div class="viewer"><div data-model-view>'+(still??modelStill(p))+'</div><div class="viewer-controls"><label>Drehung<input data-angle type="range" min="0" max="360" value="'+p.angle+'"></label><label>Neigung<input data-elevation type="range" min="15" max="80" value="'+p.elevation+'"></label><label>Ansicht<select data-mode><option value="3d">3D</option><option value="2d">2D</option></select></label><label>Wände<select data-walls><option value="cutaway"'+(p.walls==='cutaway'?' selected':'')+'>Schnitt</option><option value="full"'+(p.walls==='full'?' selected':'')+'>Voll</option><option value="none"'+(p.walls==='none'?' selected':'')+'>Ohne</option></select></label></div></div><p>Visualisierung zur Orientierung; keine verbindliche Bauzeichnung.</p></section>':'';
  const details=contact(f);
  const gallery=images?'<section id="fotos"><h2>Einblicke in die Immobilie</h2>'+(f.photoNote?'<p class="photo-note">'+escape(f.photoNote)+'</p>':'')+'<div class="gallery">'+images+'</div><dialog class="lightbox" aria-label="Foto in Großansicht"><div class="lightbox-bar"><button type="button" data-previous aria-label="Vorheriges Foto">←</button><span data-photo-count></span><button type="button" data-next aria-label="Nächstes Foto">→</button><form method="dialog"><button type="submit" aria-label="Schließen">×</button></form></div><img alt=""><p></p></dialog></section>':'';
- return '<article class="online">'+cover(p,false)+'<div class="online-content"><div class="online-intro"><div>'+textBlock('Objekt',f.description||f.summary)+facts(f,false)+'</div>'+prices(f)+'</div>'+gallery+model+textBlock('Lage',f.surroundings||f.summaryLocation)+textBlock('Energieangaben',f.energy)+(details?'<div class="online-contact" id="kontakt">'+details+'</div>':'')+'</div><footer class="property-footer"><span>'+escape(f.location)+'</span><span>'+escape(f.offer+demoNote(p))+'</span></footer></article>';
+ return '<article class="online">'+cover(p,false)+'<div class="online-content"><div class="online-intro"><div>'+textBlock('Objekt',f.description||f.summary)+facts(f,false)+'</div>'+prices(f)+'</div>'+onlineSections.map(section=>section.html).join('')+gallery+model+textBlock('Lage',f.surroundings||f.summaryLocation)+textBlock('Energieangaben',f.energy)+(details?'<div class="online-contact" id="kontakt">'+details+'</div>':'')+'</div><footer class="property-footer"><span>'+escape(f.location)+'</span><span>'+escape(f.offer+demoNote(p))+'</span></footer></article>';
 }
 export function wrapProperty(p,markup){const t=themes[p.fields.theme]||themes.classic;return '<div class="property"><div class="'+t.className+'" style="--accent:'+p.fields.accent+';--ink:'+t.ink+'">'+markup+'</div></div>';}
 export function attachViewer(root,p){
@@ -130,13 +130,14 @@ export function attachViewer(root,p){
  for(const control of Object.values(controls))control.addEventListener('input',()=>{if(!frame)frame=requestAnimationFrame(draw);});
  draw();
 }
-export function buildStandalone(p,css,{still,metadata='',favicon=''}={}){
+export function buildStandalone(p,css,{still,metadata='',favicon='',onlineSections=[]}={}){
  const f=p.fields;
  const home=safeURL(f.homeUrl);
  const brand=f.siteName||f.location;
  const brandMarkup=brand?(home?'<a class="listing-brand" href="'+escape(home)+'">'+escape(brand)+'</a>':'<span class="listing-brand">'+escape(brand)+'</span>'):'';
  const links=[];
  if(f.location||f.floor||f.year||f.features.trim())links.push('<a href="#details">Eckdaten</a>');
+ for(const {id,label} of onlineSections)links.push('<a href="#'+escape(id)+'">'+escape(label)+'</a>');
  if(photoEntries(p).some(([key])=>key!=='cover'&&p.photos[key]))links.push('<a href="#fotos">Fotos</a>');
  if(f.contact||f.email||f.phone||safeURL(f.url))links.push('<a href="#kontakt">Kontakt</a>');
  const header='<header class="listing-nav">'+brandMarkup+'<nav aria-label="Exposé">'+links.join('')+'<button type="button" data-print>Exposé drucken</button></nav></header>';
@@ -146,5 +147,5 @@ export function buildStandalone(p,css,{still,metadata='',favicon=''}={}){
  const viewer=p.model?standaloneSceneScript(p.model,attachViewer)+'\nattachViewer(document,'+model+');':'';
  const script=attachGallery.toString()+'\n'+attachPublishedPage.toString()+'\nattachGallery(document);attachPublishedPage(document);\n'+viewer;
  const ink=(themes[f.theme]||themes.classic).ink;
- return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+escape(f.title||'Immobilienangebot')+'</title>'+metadata+(favicon?'<link rel="icon" type="image/svg+xml" href="'+escape(favicon)+'">':'')+'<meta name="theme-color" content="'+ink+'"><style>'+css+'\nbody{margin:0;background:#efefed}.property .summary{display:none}</style></head><body>'+header+'<main>'+wrapProperty(p,renderOnline(p,still)+renderSummary(p,still))+'</main><script>'+script+'</'+'script></body></html>';
+ return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1'+(onlineSections.length?', viewport-fit=cover':'')+'"><title>'+escape(f.title||'Immobilienangebot')+'</title>'+metadata+(favicon?'<link rel="icon" type="image/svg+xml" href="'+escape(favicon)+'">':'')+'<meta name="theme-color" content="'+ink+'"><style>'+css+'\nbody{margin:0;background:#efefed}.property .summary{display:none}</style></head><body>'+header+'<main>'+wrapProperty(p,renderOnline(p,still,onlineSections)+renderSummary(p,still))+'</main><script>(()=>{\n'+script+'\n})();</'+'script></body></html>';
 }

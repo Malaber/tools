@@ -76,7 +76,7 @@ async function makeShareImage(project){
   return decodeImage(canvas.toDataURL('image/jpeg',.91)).bytes;
  }catch{return null;}
 }
-export async function buildWebsiteFiles(input,css,{shareImage=makeShareImage,stillImage=sceneImage,assetNames={},previewName='social-preview'}={}){
+export async function buildWebsiteFiles(input,css,{shareImage=makeShareImage,stillImage=sceneImage,assetNames={},previewName='social-preview',onlineSections=[]}={}){
  const project=normalizeProject(input);
  const publish={...project,fields:{...project.fields,url:publicPageURL(project.fields.url)},photos:{}};
  const files={'favicon.svg':utf8.encode(houseFavicon)};
@@ -112,8 +112,9 @@ export async function buildWebsiteFiles(input,css,{shareImage=makeShareImage,sti
   }
  }
  const metadata=socialMetadata(project,preview,dimensions,{type:type?'image/'+type:''});
+ // Online sections are trusted build-time templates. Browser-exported project data is escaped by the renderer.
  // QR markup is converted to a standalone vector asset as well.
- let html=buildStandalone(publish,css,{still,metadata,favicon:'favicon.svg'});
+ let html=buildStandalone(publish,css,{still,metadata,favicon:'favicon.svg',onlineSections});
  let qrIndex=0;
  html=html.replace(/<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*aria-label="QR-Code zum Online-Exposé"[\s\S]*?<\/svg>/g,svg=>{
   const path='images/qr-code.svg';
