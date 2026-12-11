@@ -1,2 +1,67 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Immobilien-Exposé</title><meta name="description" content="Create a professional property flyer, printable PDF and standalone property website with photos, QR code and interactive 3D floor plan."><link rel="stylesheet" href="expose.css"><script type="module" src="app.js"></script></head><body><main class="expose-editor"><header><p class="eyebrow">IMMOBILIEN · EXPOSÉ STUDIO</p><h1>Immobilien-Exposé</h1><p>Ein Projekt, zwei Formate: kompakter DIN-A4-Flyer und eigenständige Website. Bilder und Daten werden lokal verarbeitet.</p><a href="../floor-planner/">Wohnungsplaner 3D öffnen</a></header><div class="workspace"><form id="editor" class="editor-panel" autocomplete="off"><div id="fields"></div><fieldset><legend>Fotos und Grundriss</legend><p>JPG, PNG oder WebP; Bilder werden lokal verkleinert. Keine Stockfotos.</p><div id="photos"></div><label>3D-Projekt (JSON) <input id="model-file" type="file" accept=".json,application/json"></label><p id="model-status" role="status">Kein Modell geladen.</p><div class="form-grid"><label>3D-Drehung <input id="angle" type="range" min="0" max="360" value="45"></label><label>3D-Neigung <input id="elevation" type="range" min="15" max="80" value="34"></label><label>Wände <select id="walls"><option value="cutaway">Schnitt</option><option value="full">Voll</option><option value="none">Ausblenden</option></select></label></div><button id="remove-model" type="button">Modell entfernen</button></fieldset><fieldset><legend>Projekt</legend><label>Gespeichertes Projekt öffnen <input id="load" type="file" accept=".json,application/json"></label><button id="save" type="button">Projekt als JSON sichern</button></fieldset></form><section class="preview-panel"><div class="toolbar"><label>Vorschau <select id="view-mode"><option value="summary">DIN A4</option><option value="online">Website</option></select></label><div class="buttons"><button id="print" type="button">PDF / Drucken</button><button id="download" type="button">HTML herunterladen</button></div></div><p class="help">PDF: A4, 100 %, keine Kopf-/Fußzeilen, Hintergrundgrafiken aktivieren. HTML enthält Bilder, Design und 3D-Viewer; die Zieladresse im QR-Code musst du selbst festlegen.</p><p id="status" role="status" aria-live="polite"></p><div id="preview"></div></section></div></main></body></html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Immobilien-Exposé</title>
+  <meta name="description" content="Create a professional property flyer, printable PDF and standalone property website with photos, QR code and interactive 3D floor plan.">
+  <link rel="stylesheet" href="expose.css">
+  <link rel="stylesheet" href="editor.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<main class="expose-editor">
+  <header class="studio-header">
+    <div><p class="eyebrow">MALABER TOOLS / IMMOBILIEN</p><h1>Exposé Studio<span>.</span></h1><p>Gestalte professionelle Wohnungsangebote für Papier und Web.</p></div>
+    <a class="studio-link" href="../floor-planner/">3D-Wohnungsplaner <span aria-hidden="true">↗</span></a>
+  </header>
+  <section class="project-bar" aria-label="Projektverwaltung">
+    <div class="project-identity"><span class="project-icon" aria-hidden="true">EX</span><div><span class="micro-label">AKTUELLES PROJEKT</span><strong id="project-title">Unbenanntes Exposé</strong><small id="dirty-status">Noch nicht gespeichert</small></div></div>
+    <div class="project-actions">
+      <button id="new-project" type="button">Neu</button>
+      <button id="library-toggle" type="button" aria-expanded="false" aria-controls="library">Bibliothek</button>
+      <label class="file-button" for="load">JSON importieren<input id="load" type="file" accept=".json,application/json"></label>
+      <button id="save" type="button">JSON exportieren</button>
+      <button id="save-local" class="primary" type="button">Lokal speichern</button>
+    </div>
+    <p id="project-status" role="status" aria-live="polite"></p>
+  </section>
+  <section id="library" class="library-panel" hidden aria-labelledby="library-title">
+    <div class="library-head"><div><p class="micro-label">DEINE ARBEIT</p><h2 id="library-title">Projektbibliothek</h2><p>Gespeicherte Projekte enthalten alle Texte, Fotos, das 3D-Modell und Design-Einstellungen. Nur in diesem Browser.</p></div><button id="library-close" type="button">Schließen</button></div>
+    <div id="saved-projects" class="library-grid"></div>
+    <div class="library-head"><div><p class="micro-label">VORLAGEN</p><h2>Mit einem Beispiel starten</h2><p>Fiktive Objekte mit eigens erstellten Architekturillustrationen. Alle Inhalte sind editierbar; vor Veröffentlichung durch echte Daten und Fotos ersetzen.</p></div></div>
+    <div id="examples" class="library-grid"></div>
+  </section>
+  <div class="workspace">
+    <form id="editor" class="editor-panel" autocomplete="off">
+      <div class="editor-heading"><p class="micro-label">BEARBEITEN</p><h2>Dein Exposé</h2><p>Änderungen erscheinen direkt in der Vorschau.</p></div>
+      <nav class="section-nav" aria-label="Editor-Bereiche" id="section-nav"></nav>
+      <div id="fields"></div>
+      <fieldset id="media-panel" data-section="media">
+        <legend>Fotos und Grundriss</legend><p class="field-help">JPG, PNG oder WebP; Bilder werden lokal verkleinert.</p><div id="photos"></div>
+        <label>3D-Projekt (JSON) <input id="model-file" type="file" accept=".json,application/json"></label>
+        <p id="model-status" role="status">Kein Modell geladen.</p>
+        <div class="form-grid"><label>3D-Drehung <input id="angle" type="range" min="0" max="360" value="45"></label><label>3D-Neigung <input id="elevation" type="range" min="15" max="80" value="34"></label><label>Wände <select id="walls"><option value="cutaway">Schnitt</option><option value="full">Voll</option><option value="none">Ausblenden</option></select></label></div>
+        <button id="remove-model" type="button">Modell entfernen</button>
+      </fieldset>
+      <fieldset id="presets-panel" data-section="design">
+        <legend>Eigene Designvorlagen</legend><p class="field-help">Theme, Akzentfarbe und QR-Stil wiederverwenden, ohne Objekt- oder Kontaktdaten zu überschreiben.</p>
+        <label>Name <input id="preset-name" type="text" maxlength="80" placeholder="z. B. Meine Immobilien"></label>
+        <button id="preset-save" type="button">Design speichern</button>
+        <label>Gespeicherte Designs <select id="preset-list"><option value="">Design auswählen</option></select></label>
+        <div class="buttons"><button id="preset-apply" type="button">Anwenden</button><button id="preset-delete" type="button">Löschen</button></div>
+        <p id="preset-status" role="status"></p>
+      </fieldset>
+    </form>
+    <section class="preview-panel" aria-label="Live-Vorschau">
+      <div class="toolbar">
+        <div class="preview-options"><label>Vorschau <select id="view-mode"><option value="summary">DIN A4</option><option value="online">Website</option></select></label><label>Zoom <select id="zoom"><option value="fit">Einpassen</option><option value="100">100 %</option></select></label></div>
+        <div class="buttons"><button id="print" type="button">PDF / Drucken</button><button id="download" class="primary" type="button">HTML herunterladen</button></div>
+      </div>
+      <p class="help">PDF: A4, 100 %, keine Kopf-/Fußzeilen, Hintergrundgrafiken aktivieren. HTML enthält Bilder, Design und 3D-Viewer.</p>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="preview"></div>
+    </section>
+  </div>
+</main>
+</body></html>

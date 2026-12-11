@@ -16,7 +16,7 @@ const hex=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
 export const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export const safePhoto=s=>typeof s==='string'&&s.length<12000000&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)?s:'';
 export function safeURL(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
-export function defaultProject(){return {version:1,fields:Object.fromEntries(fields.flatMap(([,group])=>group.map(([key,,, ,value])=>[key,value]))),photos:{},model:null,angle:45,elevation:34,walls:'cutaway'};}
+export function defaultProject(){return {version:1,fields:Object.fromEntries(fields.flatMap(([,group])=>group.map(([key,,, ,value])=>[key,value]))),photos:{},model:null,angle:45,elevation:34,walls:'cutaway',viewMode:'summary',zoom:'fit'};}
 export function normalizeProject(p){
  if(!p||p.version!==1||!p.fields||typeof p.fields!=='object')throw new Error('Unbekanntes Projektformat.');
  const d=defaultProject();
@@ -30,6 +30,8 @@ export function normalizeProject(p){
  d.angle=Number.isFinite(p.angle)?Math.min(360,Math.max(0,p.angle)):45;
  d.elevation=Number.isFinite(p.elevation)?Math.min(80,Math.max(15,p.elevation)):34;
  d.walls=['cutaway','full','none'].includes(p.walls)?p.walls:'cutaway';
+ d.viewMode=p.viewMode==='online'?'online':'summary';
+ d.zoom=p.zoom==='100'?'100':'fit';
  return d;
 }
 export function styledQR(url,color,style){
