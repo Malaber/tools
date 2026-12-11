@@ -24,7 +24,7 @@ function render(){
  if(online)attachViewer($('preview'),p);
  $('model-status').textContent=p.model?p.model.items.length+' Objekte im Modell.':'Kein Modell geladen.';
  for(const [key,node] of photoStatus){
-  node.textContent=p.photos[key]?'Bild geladen':'Kein Bild';const thumb=photoThumbs.get(key),src=p.photos[key];
+  node.textContent=p.photos[key]?(p.stockSlots.includes(key)?'Stockfoto · vor Veröffentlichung ersetzen':'Bild geladen'):'Kein Bild';const thumb=photoThumbs.get(key),src=p.photos[key];
   thumb.hidden=!src;if(src&&thumb.getAttribute('src')!==src)thumb.src=src;else if(!src)thumb.removeAttribute('src');
  }
  fitPreview();identity();
@@ -57,8 +57,8 @@ async function loadPhoto(file){
 for(const [key,title] of photoSlots){
  const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),note=document.createElement('small'),remove=document.createElement('button'),thumb=document.createElement('img');row.className='photo-row';label.textContent=title;input.type='file';input.accept='image/jpeg,image/png,image/webp';label.append(input);remove.type='button';remove.textContent='Entfernen';thumb.className='photo-thumb';thumb.alt=title;thumb.hidden=true;row.append(thumb,label,note,remove);$('photos').append(row);photoInputs.set(key,input);photoStatus.set(key,note);photoThumbs.set(key,thumb);
  let generation=0;
- input.onchange=async()=>{const token=++generation,project=p;try{const file=input.files[0];if(!file)return;const data=await loadPhoto(file);if(token!==generation||project!==p)return;p.photos[key]=data;changed();render();status('Bild geladen.');}catch(e){status(e.message);}finally{if(token===generation)input.value='';}};
- remove.onclick=()=>{generation++;delete p.photos[key];input.value='';changed();render();};
+ input.onchange=async()=>{const token=++generation,project=p;try{const file=input.files[0];if(!file)return;const data=await loadPhoto(file);if(token!==generation||project!==p)return;p.photos[key]=data;p.stockSlots=p.stockSlots.filter(slot=>slot!==key);changed();render();status('Bild geladen.');}catch(e){status(e.message);}finally{if(token===generation)input.value='';}};
+ remove.onclick=()=>{generation++;delete p.photos[key];p.stockSlots=p.stockSlots.filter(slot=>slot!==key);input.value='';changed();render();};
 }
 $('editor').addEventListener('submit',e=>e.preventDefault());
 for(const key of ['angle','elevation','walls'])$(key).addEventListener('input',()=>{p[key]=key==='walls'?$(key).value:+$(key).value;changed();render();});
@@ -122,11 +122,11 @@ $('save-local').onclick=async()=>{
  finally{b.disabled=false;}
 };
 for(const example of examples){
- const node=card(example.name,example.detail),art=document.createElement('div');art.className='example-art';art.innerHTML=example.art;
+ const node=card(example.name,example.detail),art=document.createElement('div');art.className='example-art';const image=document.createElement('img');image.src=new URL(example.photos.cover.path,import.meta.url).href;image.alt=example.photos.cover.title;image.loading='lazy';art.append(image);
  node.prepend(art);node.style.setProperty('--example-accent',example.accent);node.querySelector('h3').className='example-label';
  const button=action('Beispiel bearbeiten',async()=>{
   button.disabled=true;const original=p,rev=revision;
-  try{const next=await loadExample(example.id);if(p!==original||revision!==rev){projectStatus('Projekt wurde inzwischen geändert. Beispiel erneut auswählen.');return;}if(!canReplace())return;replaceProject(next);projectStatus('Beispiel geladen. Fiktive Angaben und Illustrationen vor Veröffentlichung ersetzen.');toggleLibrary(false);}
+  try{const next=await loadExample(example.id);if(p!==original||revision!==rev){projectStatus('Projekt wurde inzwischen geändert. Beispiel erneut auswählen.');return;}if(!canReplace())return;replaceProject(next);projectStatus('Beispiel geladen. Fiktive Angaben und Stockfotos vor Veröffentlichung ersetzen.');toggleLibrary(false);}
   catch(e){projectStatus(e.message);}finally{button.disabled=false;}
  },true);
  node.append(button);$('examples').append(node);
@@ -164,7 +164,7 @@ function validateExport(){
  if(p.fields.url&&!safeURL(p.fields.url))throw new Error('Bitte eine gültige öffentliche HTTP(S)-Adresse für den QR-Code angeben.');
  if(p.fields.url)styledQR(p.fields.url,p.fields.qrColor,p.fields.qrStyle);
  if(!p.fields.title.trim())throw new Error('Bitte einen Titel eingeben.');
- if((p.fields.contact.includes('kein reales Mietangebot')||safeURL(p.fields.url).startsWith('https://example.org/'))&&!confirm('Dieses Projekt enthält Beispieldaten. Trotzdem exportieren?'))return false;
+ if((p.stockSlots.length||p.fields.contact.includes('kein reales Mietangebot')||safeURL(p.fields.url).startsWith('https://example.org/'))&&!confirm('Dieses Projekt enthält Beispieldaten. Trotzdem exportieren?'))return false;
  if(!p.photos.cover&&!confirm('Ohne Titelbild exportieren?'))return false;
  if(!p.fields.url&&!confirm('Ohne QR-Code exportieren?'))return false;
  return true;

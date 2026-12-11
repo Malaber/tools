@@ -16,7 +16,7 @@ const hex=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
 export const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export const safePhoto=s=>typeof s==='string'&&s.length<12000000&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)?s:'';
 export function safeURL(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
-export function defaultProject(){return {version:1,fields:Object.fromEntries(fields.flatMap(([,group])=>group.map(([key,,, ,value])=>[key,value]))),photos:{},model:null,angle:45,elevation:34,walls:'cutaway',viewMode:'summary',zoom:'fit'};}
+export function defaultProject(){return {version:1,fields:Object.fromEntries(fields.flatMap(([,group])=>group.map(([key,,, ,value])=>[key,value]))),photos:{},stockSlots:[],model:null,angle:45,elevation:34,walls:'cutaway',viewMode:'summary',zoom:'fit'};}
 export function normalizeProject(p){
  if(!p||p.version!==1||!p.fields||typeof p.fields!=='object')throw new Error('Unbekanntes Projektformat.');
  const d=defaultProject();
@@ -26,6 +26,7 @@ export function normalizeProject(p){
  if(!['#222222','#383838','#18364b','#294936'].includes(d.fields.qrColor))d.fields.qrColor='#222222';
  if(!['plain','framed','rounded'].includes(d.fields.qrStyle))d.fields.qrStyle='framed';
  for(const [key] of photoSlots){const image=safePhoto(p.photos?.[key]);if(image)d.photos[key]=image;}
+ d.stockSlots=photoSlots.map(([key])=>key).filter(key=>d.photos[key]&&Array.isArray(p.stockSlots)&&p.stockSlots.includes(key));
  if(p.model)d.model=normalizeModel(p.model);
  d.angle=Number.isFinite(p.angle)?Math.min(360,Math.max(0,p.angle)):45;
  d.elevation=Number.isFinite(p.elevation)?Math.min(80,Math.max(15,p.elevation)):34;
@@ -55,17 +56,18 @@ const facts=(f,short)=>{const a=[f.location,f.floor&&'Etage: '+f.floor,f.year&&'
 const prices=f=>'<section class="price-panel"><h2>'+escape([f.rooms&&f.rooms+' Zimmer',f.area&&f.area+' m²'].filter(Boolean).join(' · ')||'Mietkonditionen')+'</h2><dl class="costs">'+costRows(f)+'</dl>'+(f.warm?'<p class="total">Warmmiete: '+escape(f.warm)+'</p>':f.cold?'<p class="total">'+escape(f.cold)+'</p>':'')+'</section>';
 const contact=(f,short)=>{let qr='';try{qr=styledQR(f.url,f.qrColor,f.qrStyle);}catch{} const url=safeURL(f.url);
  return '<section class="contact"><h2>Kontakt</h2>'+[f.contact,f.phone,f.email].filter(Boolean).map(s=>'<p>'+escape(short?crop(s,60):s)+'</p>').join('')+(qr?'<a class="qr '+(f.qrStyle==='framed'?'qr-frame':'')+'" href="'+escape(url)+'">'+qr+'</a><p class="qr-caption">'+escape(f.qrLabel)+'</p>':'')+'</section>';};
+const demoNote=p=>p.stockSlots?.length?' · Beispielbilder (Stockfotos)':'';
 const cover=(p,short)=>'<div class="cover">'+photo(p,'cover',true)+'<div class="top-band"><span>'+escape(p.fields.available?'Verfügbar ab '+p.fields.available:'Immobilienangebot')+'</span><span>'+escape(p.fields.offer)+'</span></div><div class="title-tab">'+escape(short?crop(p.fields.title||'Immobilienangebot',90):p.fields.title||'Immobilienangebot')+'</div></div>';
 export function renderSummary(p){
  const f=p.fields;
  const model=p.model?.items.length?renderModel(p.model,p.angle,'3d',p.walls,p.elevation):'';
  const visuals=[model?'<figure><div class="visual">'+model+'</div><figcaption class="visual-note">3D-Grundriss · schematische Darstellung</figcaption></figure>':p.photos.plan?'<figure><div class="visual">'+photo(p,'plan')+'</div><figcaption class="visual-note">Grundriss</figcaption></figure>':'',p.photos.interior?'<figure><div class="visual">'+photo(p,'interior')+'</div><figcaption class="visual-note">Innenansicht</figcaption></figure>':p.photos.bath?'<figure><div class="visual">'+photo(p,'bath')+'</div><figcaption class="visual-note">Weitere Ansicht</figcaption></figure>':''].filter(Boolean);
- return '<article class="summary">'+cover(p,true)+'<div class="summary-body">'+facts(f,true)+' '+prices(f)+contact(f,true)+'</div>'+(visuals.length?'<div class="visuals">'+visuals.join('')+'</div>':'')+'<div class="summary-text">'+textBlock('Objektbeschreibung',crop(f.summary||f.description,260))+textBlock('Lage',crop(f.summaryLocation||f.surroundings,180))+textBlock('Energieangaben',crop(f.energy,350))+'</div><footer class="property-footer"><span>'+escape(crop(f.location,100))+'</span><span>'+escape(crop(f.offer,45))+'</span></footer></article>';
+ return '<article class="summary">'+cover(p,true)+'<div class="summary-body">'+facts(f,true)+' '+prices(f)+contact(f,true)+'</div>'+(visuals.length?'<div class="visuals">'+visuals.join('')+'</div>':'')+'<div class="summary-text">'+textBlock('Objektbeschreibung',crop(f.summary||f.description,260))+textBlock('Lage',crop(f.summaryLocation||f.surroundings,180))+textBlock('Energieangaben',crop(f.energy,350))+'</div><footer class="property-footer"><span>'+escape(crop(f.location,100))+'</span><span>'+escape(crop(f.offer,45)+demoNote(p))+'</span></footer></article>';
 }
 export function renderOnline(p){
  const f=p.fields;const images=photoSlots.filter(([key])=>key!=='cover'&&p.photos[key]).map(([key,label])=>'<figure>'+photo(p,key)+'<figcaption>'+escape(label)+'</figcaption></figure>').join('');
  const model=p.model?.items.length?'<section><h2>Interaktiver 3D-Grundriss</h2><div class="viewer"><div data-model-view>'+renderModel(p.model,p.angle,'3d',p.walls,p.elevation)+'</div><div class="viewer-controls"><label>Drehung<input data-angle type="range" min="0" max="360" value="'+p.angle+'"></label><label>Neigung<input data-elevation type="range" min="15" max="80" value="'+p.elevation+'"></label><label>Ansicht<select data-mode><option value="3d">3D</option><option value="2d">2D</option></select></label><label>Wände<select data-walls><option value="cutaway"'+(p.walls==='cutaway'?' selected':'')+'>Schnitt</option><option value="full"'+(p.walls==='full'?' selected':'')+'>Voll</option><option value="none"'+(p.walls==='none'?' selected':'')+'>Ohne</option></select></label></div></div><p>Visualisierung zur Orientierung; keine verbindliche Bauzeichnung.</p></section>':'';
- return '<article class="online">'+cover(p,false)+'<div class="online-content"><div class="online-intro"><div>'+textBlock('Objekt',f.description||f.summary)+facts(f,false)+'</div>'+prices(f)+'</div>'+(images?'<section><h2>Einblicke</h2><div class="gallery">'+images+'</div></section>':'')+model+textBlock('Lage',f.surroundings||f.summaryLocation)+textBlock('Energieangaben',f.energy)+'<div class="online-contact">'+contact(f,false)+'</div></div><footer class="property-footer"><span>'+escape(f.location)+'</span><span>'+escape(f.offer)+'</span></footer></article>';
+ return '<article class="online">'+cover(p,false)+'<div class="online-content"><div class="online-intro"><div>'+textBlock('Objekt',f.description||f.summary)+facts(f,false)+'</div>'+prices(f)+'</div>'+(images?'<section><h2>Einblicke</h2><div class="gallery">'+images+'</div></section>':'')+model+textBlock('Lage',f.surroundings||f.summaryLocation)+textBlock('Energieangaben',f.energy)+'<div class="online-contact">'+contact(f,false)+'</div></div><footer class="property-footer"><span>'+escape(f.location)+'</span><span>'+escape(f.offer+demoNote(p))+'</span></footer></article>';
 }
 export function wrapProperty(p,markup){const t=themes[p.fields.theme]||themes.classic;return '<div class="property"><div class="'+t.className+'" style="--accent:'+p.fields.accent+';--ink:'+t.ink+'">'+markup+'</div></div>';}
 export function attachViewer(root,p){

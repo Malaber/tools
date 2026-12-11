@@ -10,7 +10,7 @@ Everything runs in the browser. User files stay on the user's device. There is n
 
 ## Run locally
 
-Requires Node.js 24 or newer. There are no npm dependencies to install.
+Requires Node.js 24 or newer. There are no npm dependencies to install. The first build downloads eight licensed example photographs into a local cache; later builds reuse the cache. Published tools still have no external runtime dependencies.
 
 ```sh
 npm start

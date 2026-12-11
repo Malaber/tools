@@ -8,7 +8,7 @@ import {examples,exampleData} from '../expose/examples.js';
 test('single project file restores text, embedded images, model, theme, QR and preview settings',()=>{
  const p=defaultProject();
  Object.assign(p.fields,{title:'Musterwohnung',theme:'editorial',accent:'#aa8877',url:'https://example.com/property',qrStyle:'rounded',qrLabel:'Exposé'});
- p.photos.cover='data:image/png;base64,iVBORw0KGgo=';
+ p.photos.cover='data:image/png;base64,iVBORw0KGgo=';p.stockSlots=['cover'];
  p.model=exampleModel();p.angle=125;p.elevation=50;p.walls='full';p.viewMode='online';p.zoom='100';
  assert.deepEqual(parseProject(serializeProject(p)),p);
  assert.equal(parseProject(JSON.stringify({...p,viewMode:undefined,zoom:undefined})).zoom,'fit');
@@ -27,6 +27,6 @@ test('preset storage and application leave listing information and media untouch
 });
 test('starter examples have editable, distinct themes, content and valid 3D models',()=>{
  assert.equal(examples.length,2);
- for(const e of examples){const p=exampleData(e.id);assert.ok(p.fields.title&&p.fields.warm&&p.fields.summary);assert.equal(p.fields.theme,e.id);assert.ok(p.model.items.length>5);assert.match(e.art,/BEISPIELVISUALISIERUNG/);}
- assert.notEqual(examples[0].art,examples[1].art);
+ for(const e of examples){const p=exampleData(e.id);assert.ok(p.fields.title&&p.fields.warm&&p.fields.summary);assert.equal(p.fields.theme,e.id);assert.ok(p.model.items.length>5);assert.equal(Object.keys(e.photos).length,4);for(const photo of Object.values(e.photos)){assert.match(photo.path,/^example-photos\/[a-z-]+\.jpg$/);assert.match(photo.source,/^https:\/\/www\.pexels\.com\/photo\//);assert.ok(photo.credit);}}
+ assert.notEqual(examples[0].photos.cover.id,examples[1].photos.cover.id);
 });
