@@ -1,4 +1,5 @@
-import {normalizeProject,escape,safeURL,buildStandalone,photoSlots} from './core.js';
+import {houseFavicon} from './favicon.js';
+import {normalizeProject,escape,safeURL,buildStandalone,photoEntries,photoCaption} from './core.js';
 import {renderModel} from '../floor-planner/model.js';
 import {sceneImage} from '../floor-planner/scene.js';
 
@@ -29,23 +30,26 @@ export function shareDetails(project){
   oneLine(f.cold)&&oneLine(f.cold)+' kalt',
   ...String(f.features||'').split(/\r?\n/).map(oneLine).filter(Boolean)
  ].filter(Boolean);
- const description=(f.shareDescription.trim()
-  ?f.shareDescription.split(/\r?\n/).map(s=>oneLine(s).replace(/^[•·\-]\s*/, '')).filter(Boolean).join(' · ')
-  :points.join(' · ')||oneLine(f.summary||f.description||f.location)).slice(0,240);
+ const custom=f.shareDescription.split(/\r?\n/).map(s=>oneLine(s).replace(/^[•·\-]\s*/, '')).filter(Boolean);
+ const available=oneLine(f.available)?'frei ab '+oneLine(f.available):'';
+ const description=(custom.length?[...custom,available].filter(Boolean).join(' · '):
+  [points.slice(0,2).join(' · '),available,points.slice(2).join(' · ')].filter(Boolean).join(' · ')||
+  oneLine(f.summary||f.description||f.location)).slice(0,240);
  return {title,description,points};
 }
-export function socialMetadata(project,previewPath,dimensions){
+export function socialMetadata(project,previewPath,dimensions,{type='',alt=photoCaption(project,'cover')}={}){
  const {title,description}=shareDetails(project),url=publicPageURL(project.fields.url);
  const image=url&&previewPath?new URL(previewPath,url).href:'';
  const meta=(key,value,type='property')=>value?'<meta '+type+'="'+escape(key)+'" content="'+escape(value)+'">':'';
  return [
   meta('description',description,'name'),
-  meta('og:type','website'),meta('og:locale','de_DE'),meta('og:title',title),meta('og:description',description),
+  meta('og:type','website'),meta('og:locale','de_DE'),meta('og:site_name',project.fields.siteName),meta('og:title',title),meta('og:description',description),
   url?'<link rel="canonical" href="'+escape(url)+'">':'',meta('og:url',url),
-  meta('og:image',image),meta('og:image:alt',image?title:''),
+  meta('og:image',image),meta('og:image:secure_url',image.startsWith('https:')?image:''),
+  meta('og:image:type',image?type:''),meta('og:image:alt',image?alt:''),
   image&&dimensions?meta('og:image:width',dimensions.width)+meta('og:image:height',dimensions.height):'',
   meta('twitter:card',image?'summary_large_image':'summary','name'),meta('twitter:title',title,'name'),
-  meta('twitter:description',description,'name'),meta('twitter:image',image,'name')
+  meta('twitter:description',description,'name'),meta('twitter:image',image,'name'),meta('twitter:image:alt',image?alt:'','name')
  ].join('\n');
 }
 // Make a share card with the actual hero photo and a legible short facts strip.
@@ -57,7 +61,7 @@ async function makeShareImage(project){
   const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=630;
   const ctx=canvas.getContext('2d');if(!ctx)return null;
   const h=438,scale=Math.max(1200/image.naturalWidth,h/image.naturalHeight);
-  ctx.drawImage(image,(1200-image.naturalWidth*scale)/2,(h-image.naturalHeight*scale)/2,image.naturalWidth*scale,image.naturalHeight*scale);
+  ctx.drawImage(image,(1200-image.naturalWidth*scale)/2,(h-image.naturalHeight*scale)*.57,image.naturalWidth*scale,image.naturalHeight*scale);
   ctx.fillStyle='#333333';ctx.fillRect(0,h,1200,630-h);
   ctx.fillStyle=project.fields.accent;ctx.fillRect(0,h,1200,8);
   const {title,points,description}=shareDetails(project);
@@ -72,13 +76,17 @@ async function makeShareImage(project){
   return decodeImage(canvas.toDataURL('image/jpeg',.91)).bytes;
  }catch{return null;}
 }
-export async function buildWebsiteFiles(input,css,{shareImage=makeShareImage,stillImage=sceneImage}={}){
+export async function buildWebsiteFiles(input,css,{shareImage=makeShareImage,stillImage=sceneImage,assetNames={},previewName='social-preview',onlineSections=[]}={}){
  const project=normalizeProject(input);
  const publish={...project,fields:{...project.fields,url:publicPageURL(project.fields.url)},photos:{}};
- const files={};
- for(const [key] of photoSlots){
+ const files={'favicon.svg':utf8.encode(houseFavicon)};
+ for(const [key] of photoEntries(project)){
   if(!project.photos[key])continue;
-  const {extension,bytes}=decodeImage(project.photos[key]),path='images/'+key+'.'+extension;
+  const {extension,bytes}=decodeImage(project.photos[key]);
+  const name=assetNames[key]||key;
+  if(!/^[a-z0-9][a-z0-9-]*$/.test(name))throw new Error('Ungültiger Bildname.');
+  const path='images/'+name+'.'+extension;
+  if(Object.hasOwn(files,path))throw new Error('Doppelter Bildname: '+path);
   files[path]=bytes;publish.photos[key]=path;
  }
  let still='';
@@ -93,15 +101,20 @@ export async function buildWebsiteFiles(input,css,{shareImage=makeShareImage,sti
   still='<img class="plan-still" src="'+path+'" alt="3D-Grundriss">';
  }
  let preview=publish.photos.cover||'',dimensions;
+ let type=Object.keys(extensions).find(key=>preview.endsWith('.'+extensions[key]));
  if(preview){
   const card=await shareImage(project);
   if(card instanceof Uint8Array&&card.length){
-   preview='images/social-preview.jpg';files[preview]=card;dimensions={width:1200,height:630};
+   if(!/^[a-z0-9][a-z0-9-]*$/.test(previewName))throw new Error('Ungültiger Name für das Vorschaubild.');
+   preview='images/'+previewName+'.jpg';
+   if(Object.hasOwn(files,preview))throw new Error('Doppelter Bildname: '+preview);
+   files[preview]=card;dimensions={width:1200,height:630};type='jpeg';
   }
  }
- const metadata=socialMetadata(project,preview,dimensions);
+ const metadata=socialMetadata(project,preview,dimensions,{type:type?'image/'+type:''});
+ // Online sections are trusted build-time templates. Browser-exported project data is escaped by the renderer.
  // QR markup is converted to a standalone vector asset as well.
- let html=buildStandalone(publish,css,{still,metadata});
+ let html=buildStandalone(publish,css,{still,metadata,favicon:'favicon.svg',onlineSections});
  let qrIndex=0;
  html=html.replace(/<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*aria-label="QR-Code zum Online-Exposé"[\s\S]*?<\/svg>/g,svg=>{
   const path='images/qr-code.svg';
