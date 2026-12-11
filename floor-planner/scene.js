@@ -1,11 +1,13 @@
 import {footprint, triangulate} from './geometry.js';
-import {furnitureData} from './furniture-data.js?v=walkthrough';
-import {normalizeModel, renderModel} from './model.js?v=walkthrough';
+import {furnitureData} from './furniture-data.js?v=bathroom';
+import {normalizeModel, renderModel} from './model.js?v=bathroom';
+
+import {bathroomMesh} from './bathroom.js';
 
 export function buildScene(model, walls, catalog, walking=false) {
   const opaque = [], transparent = [], ceiling = [];
   let solids=opaque;
-  const surfaces = ['plain', 'oak', 'tile-light', 'tile-dark', 'deck', 'plaster', 'wall-tile', 'wall-tile-low'];
+  const surfaces = ['plain', 'oak', 'tile-light', 'tile-dark', 'deck', 'plaster', 'wall-tile', 'wall-tile-low', 'wood-worktop', 'wood-backsplash', 'tile-bath'];
   const colors = new Map();
   const colorRGB = color => {
     if (!colors.has(color)) colors.set(color, [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255));
@@ -23,7 +25,7 @@ export function buildScene(model, walls, catalog, walking=false) {
     if (alpha === 1) solids.push(...vertices);
     else transparent.push({vertices, center: a.map((v, i) => (v + b[i] + c[i]) / 3)});
   }
-  function prism(points, z, h, color, topSurface = 0, sideSurface = () => 0) {
+  function prism(points, z, h, color, topSurface = 0, sideSurface = () => 0, tileHeight) {
     if (h <= 0) return;
     const triangles = triangulate(points);
     // Match the outline orientation to the triangulated top before creating the side faces.
@@ -39,12 +41,29 @@ export function buildScene(model, walls, catalog, walking=false) {
     for (let i=0;i<oriented.length;i++) {
       const a=oriented[i], b=oriented[(i+1)%oriented.length];
       const surface=sideSurface(b[1]-a[1],a[0]-b[0]);
-      triangle([...a,z],[...b,z],[...b,z+h],color,surface);
-      triangle([...a,z],[...b,z+h],[...a,z+h],color,surface);
+      function section(bottom,top,finish) {
+        if(top<=bottom)return;
+        triangle([...a,bottom],[...b,bottom],[...b,top],color,finish);
+        triangle([...a,bottom],[...b,top],[...a,top],color,finish);
+      }
+      const top=z+h;
+      if(surface===6&&tileHeight!==undefined) {
+        const transition=Math.max(z,Math.min(top,tileHeight));
+        section(z,transition,surface);
+        section(transition,top,5);
+      } else section(z,top,surface);
     }
   }
   function box(x, y, w, d, z, h, color, surface = 0) {
     if (w>0 && d>0) prism([[x,y],[x+w,y],[x+w,y+d],[x,y+d]],z,h,color,surface);
+  }
+  function wallPrism(o,z,height) {
+    const surface=Math.max(0,surfaces.indexOf(o.material));
+    const finish=(nx,ny)=>{
+      const side=Math.abs(nx)>Math.abs(ny)?(nx>0?'east':'west'):(ny>0?'south':'north');
+      return !o.finishSide||o.finishSide==='all'||o.finishSide===side?surface:5;
+    };
+    prism(footprint(o),z,height,o.color,0,finish,o.tileHeight);
   }
   function aperture(o, style) {
     const horizontal=o.w>=o.d, length=horizontal?o.w:o.d, thickness=horizontal?o.d:o.w;
@@ -66,7 +85,8 @@ export function buildScene(model, walls, catalog, walking=false) {
     if (style==='glass') {
       edge(0,.026,.014,base,height,'#9b9e9a');
       edge(length-.026,length,.014,base,height,'#9b9e9a');
-      pane(.026,length-.026,base,top);
+      edge(0,length,.012,base,.018,'#a8b0af');
+      pane(.026,length-.026,base+.018,top);
       return;
     }
     if (style==='railing') {
@@ -90,12 +110,12 @@ export function buildScene(model, walls, catalog, walking=false) {
     const half=Math.min(thickness*.49,style==='window'?.045:.062);
     if (style==='window' && base===0) box(o.x,o.y,o.w,o.d,-.10,.10,frame);
     if (style==='window' && base>0 && model.version===2) {
-      box(o.x,o.y,o.w,o.d,0,base,'#f2eee6');
+      wallPrism({...o,color:'#f2eee6'},0,base);
     }
     edge(0,bar,half,base,height,frame);
     edge(length-bar,length,half,base,height,frame);
     if (walls==='full' || style==='window') edge(0,length,half,top-bar,bar,frame);
-    if (walls==='full' && o.header>top) box(o.x,o.y,o.w,o.d,top,o.header-top,'#f2eee6',5);
+    if (walls==='full' && o.header>top) wallPrism({...o,color:'#f2eee6',material:o.material??'plaster'},top,o.header-top);
     if (style==='door') return;
     edge(0,length,half,base,bar,frame);
     const transom=base+height*(o.transom??0);
@@ -198,6 +218,7 @@ export function buildScene(model, walls, catalog, walking=false) {
   }
 
   function mesh(o, id) {
+    if (catalog[id].builtin==='bathroom') {bathroomMesh(o,prism,triangle);return;}
     if (catalog[id].builtin) {fittedKitchen(o,id);return;}
     if (!decoded.has(id)) {
       const asset=catalog[id];
@@ -231,8 +252,7 @@ export function buildScene(model, walls, catalog, walking=false) {
     } else if(o.kind==='wall') {
       if(walls==='none') continue;
       const z=o.z??0, height=walls==='full'?o.h:Math.min(o.h,.75-z);
-      const side=(nx,ny)=>Math.abs(nx)>Math.abs(ny)?(nx>0?'east':'west'):(ny>0?'south':'north');
-      prism(footprint(o),z,height,o.color,0,(nx,ny)=>!o.finishSide||o.finishSide==='all'||o.finishSide===side(nx,ny)?surface:5);
+      wallPrism(o,z,height);
     } else if(['window','door','railing','glass'].includes(o.kind)) {
       if(o.kind==='railing'&&walls==='none') continue;
       aperture(o,o.kind);
@@ -355,7 +375,12 @@ export function createScenePainter(document, catalog) {
         tone=0.985+0.024*hash(floor(world.xy*71.0+world.z*157.0));
       } else if(finish>5.5 && finish<7.5 && (finish<6.5||world.z<1.18)) {
         vec2 uv=vec2(world.x+world.y,world.z);
-        tone=0.85+0.15*joint(uv/vec2(0.55,0.29),0.011);
+        tone=0.85+0.15*joint(uv/vec2(0.60,0.30),0.011);
+      } else if(finish>9.5) {
+        vec2 q=xy/0.60;
+        float tile=joint(q,0.003);
+        tone=(1.11-0.11*tile)*(0.94+0.08*hash(floor(q)));
+        tone+=0.012*hash(floor(xy*150.0));
       } else if(finish>7.5) {
         vec2 uv=finish>8.5?vec2(world.x+world.y,world.z):xy.yx;
         float strip=floor(uv.y/0.048);
@@ -558,7 +583,9 @@ export function paintModel(target,model,angle,walls,elevation,walk=null) {
   const canvas=target.querySelector('canvas')??target.ownerDocument.createElement('canvas');
   const pixelRatio=Math.min(1.5,target.ownerDocument.defaultView?.devicePixelRatio??1);
   const width=walk?Math.round(Math.max(320,Math.min(1000,target.clientWidth*pixelRatio))):1200;
-  const height=Math.round(width*.65);
+  const expanded=walk&&target.parentElement.classList.contains('walk-expanded');
+  const ratio=expanded?Math.max(.5,Math.min(1.4,target.clientHeight/Math.max(1,target.clientWidth))):.65;
+  const height=Math.round(width*ratio);
   if(canvas.width!==width) canvas.width=width;
   if(canvas.height!==height) canvas.height=height;
   canvas.setAttribute('role','img');
@@ -616,6 +643,6 @@ export function standaloneSceneScript(model, attachViewer, controls=[]) {
     if(item.asset) ids.add(item.asset);
   }
   const catalog=Object.fromEntries([...ids].map(id=>[id,furnitureData[id]]));
-  const declarations=[footprint,triangulate,normalizeModel,renderModel,buildScene,createScenePainter,paintModel,drawPlan,drawWalkthrough,...controls,attachViewer];
+  const declarations=[footprint,triangulate,normalizeModel,renderModel,bathroomMesh,buildScene,createScenePainter,paintModel,drawPlan,drawWalkthrough,...controls,attachViewer];
   return 'let painter;const furnitureData='+JSON.stringify(catalog)+';'+declarations.map(fn=>fn.toString()).join('\n');
 }

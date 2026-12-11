@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeModel,renderModel,exampleModel} from '../floor-planner/model.js';
 import {buildScene} from '../floor-planner/scene.js';
+import {furnitureData} from '../floor-planner/furniture-data.js';
 import {walkableArea,walkthroughModel} from '../floor-planner/walkthrough.js';
 import {defaultProject,normalizeProject,renderSummary,buildStandalone,styledQR,safeURL} from '../expose/core.js';
 test('model validation and safe SVG projection',()=>{
@@ -78,4 +79,22 @@ test('the unfurnished walkthrough keeps fixtures, accommodates an open balcony l
  const project=defaultProject();project.model=layout;project.furnishing='fixed';
  assert.equal(normalizeProject(project).furnishing,'fixed');
  assert.match(buildStandalone(project,''),/function walkableArea/);
+});
+
+test('entry camera, tiled sill and fitted bathroom items survive model import', () => {
+ const floor={kind:'room',x:0,y:0,w:4,d:2,h:0,color:'#353a3d',material:'tile-bath'};
+ const window={kind:'window',x:3.8,y:.3,w:.2,d:.8,z:.95,h:1.23,header:2.5,
+   color:'#f6f5ee',material:'wall-tile',finishSide:'west',tileHeight:2.06};
+ const toilet={kind:'furniture',asset:'bathWallToilet',x:.3,y:.1,w:.5,d:.5,z:.2,h:.88,color:'#f6f5ee'};
+ const washer={...toilet,asset:'bathFrontWasher',x:2,z:0};
+ const model=normalizeModel({version:2,items:[floor,window,toilet,washer],
+   tour:[[.5,1.5],[.5,1]],startView:{yaw:0,pitch:-5}});
+ const fixed=walkthroughModel(model,false);
+ assert.equal(fixed.items.length,3);
+ assert.deepEqual(walkableArea(fixed).start(),{x:.5,y:1.5,yaw:0,pitch:-Math.PI/36});
+ const {opaque}=buildScene(fixed,'full',furnitureData,true);
+ const vertices=Array.from({length:opaque.length/8},(_,i)=>opaque.subarray(i*8,(i+1)*8));
+ assert.ok(vertices.some(([x,,z,,,,,surface])=>Math.abs(x-3.8)<1e-6&&Math.abs(z-.95)<1e-6&&surface===6));
+ assert.ok(vertices.some(([,,,r,g,b,,surface])=>surface===10&&r<.4&&g<.4&&b<.4));
+ assert.ok(vertices.some(([x,y,z])=>x>.3&&x<.8&&y>.1&&y<.6&&z>.2));
 });

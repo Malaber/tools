@@ -2,13 +2,13 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Immobilien-Exposé</title>
   <meta name="description" content="Create a professional property flyer, printable PDF and standalone property website with photos, QR code and interactive 3D floor plan.">
-  <link rel="stylesheet" href="expose.css?v=walkthrough">
+  <link rel="stylesheet" href="expose.css?v=bathroom">
   <link rel="stylesheet" href="../assets/property-studio.css">
   <link rel="stylesheet" href="editor.css">
-  <script type="module" src="app.js?v=walkthrough"></script>
+  <script type="module" src="app.js?v=bathroom"></script>
 </head>
 <body>
 <main class="expose-editor property-studio">
@@ -58,11 +58,11 @@
     <section class="preview-panel" aria-label="Live-Vorschau">
       <div class="toolbar">
         <div class="preview-options"><label>Vorschau <select id="view-mode"><option value="summary">DIN A4</option><option value="online">Website</option></select></label><label>Zoom <select id="zoom"><option value="fit">Einpassen</option><option value="100">100 %</option></select></label></div>
-        <div class="buttons"><button id="print" type="button">PDF / Drucken</button><button id="download" class="primary" type="button">HTML herunterladen</button></div>
+        <div class="buttons"><button id="print" type="button">PDF / Drucken</button><button id="download" class="primary" type="button">Website als ZIP</button></div>
       </div>
-      <p class="help">PDF: A4, 100 %, keine Kopf-/Fußzeilen, Hintergrundgrafiken aktivieren. HTML enthält Bilder, Design und 3D-Viewer.</p>
+      <p class="help">PDF: A4, 100 %, keine Kopf-/Fußzeilen, Hintergrundgrafiken aktivieren. Website-ZIP: index.html und separate Bilder. Für Messenger-Vorschauen die endgültige öffentliche URL unter Kontakt eintragen (Ordner mit abschließendem / oder index.html).</p>
       <p id="status" role="status" aria-live="polite"></p>
-      <div id="preview"></div>
+      <details class="share-preview"><summary>Linkvorschau für Messenger</summary><div class="share-card"><img id="share-image" hidden alt="Titelbild"><div><strong id="share-title"></strong><p id="share-description"></p><small id="share-url"></small></div></div><p>Beispielansicht der Metadaten. Messenger können Text kürzen oder anders darstellen.</p></details><div id="preview"></div>
     </section>
   </div>
 </main>

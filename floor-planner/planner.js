@@ -1,6 +1,6 @@
-import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js?v=walkthrough';
-import {drawPlan,sceneImage} from './scene.js?v=walkthrough';
-import {furnitureData} from './furniture-data.js?v=walkthrough';
+import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js?v=bathroom';
+import {drawPlan,sceneImage} from './scene.js?v=bathroom';
+import {furnitureData} from './furniture-data.js?v=bathroom';
 import {attachWalkthrough, isFitting, walkthroughMarkup, walkthroughModel} from './walkthrough.js';
 
 const $=id=>document.getElementById(id);
@@ -26,7 +26,7 @@ const presets={
 };
 const defaultAssets={bed:'bedDouble',sofa:'loungeSofa',table:'table',cabinet:'bookcaseClosedDoors',furniture:'chairCushion'};
 const names={room:'Raum',wall:'Wand',door:'Türöffnung',window:'Fenster',railing:'Geländer',glass:'Glastrennwand',bed:'Bett',sofa:'Sofa',table:'Tisch',cabinet:'Schrank',furniture:'Katalogmöbel',custom:'Quader'};
-const materials={plain:'Einfarbig',oak:'Eichenholz', 'tile-light':'Helle Bodenfliesen','tile-dark':'Dunkle Bodenfliesen',deck:'Balkondielen',plaster:'Putz','wall-tile':'Wandfliesen','wall-tile-low':'Wandfliesen, halbhoch'};
+const materials={plain:'Einfarbig',oak:'Eichenholz', 'tile-light':'Helle Bodenfliesen','tile-dark':'Dunkle Bodenfliesen',deck:'Balkondielen',plaster:'Putz','wall-tile':'Wandfliesen','wall-tile-low':'Wandfliesen, halbhoch','tile-bath':'Anthrazitfliesen'};
 const catalogNames={
   bedDouble:'Doppelbett',chairCushion:'Polsterstuhl',table:'Esstisch',tableCoffeeSquare:'Couchtisch',loungeChair:'Sessel',
   loungeSofa:'Sofa',loungeSofaCorner:'Sofaecke',loungeSofaLong:'Dreisitzer',cabinetBedDrawer:'Nachttisch',
@@ -36,7 +36,10 @@ const catalogNames={
   kitchenSink:'Küchenspüle',kitchenStoveElectric:'Kochfeld und Ofen',kitchenHobCabinet:'Unterschrank mit Induktionskochfeld',
   kitchenOvenTower:'Hochschrank mit Backofen',kitchenRun:'Einbauküche mit Spüle und Induktion',
   kitchenWorktop:'Arbeitsplatte mit drei Stützen',desk:'Arbeitstisch',washer:'Waschmaschine',
-  bathroomSink:'Waschtisch',toilet:'WC'
+  bathroomSink:'Waschtisch',toilet:'WC',
+  bathWallToilet:'Wand-WC mit Drückerplatte',bathCeramicBasin:'Keramikwaschtisch',
+  bathFrontWasher:'Frontlader-Waschmaschine',bathShowerMixer:'Duscharmatur mit Handbrause',
+  bathTowelRail:'Handtuchheizkörper'
 };
 function status(message,error=false) {
   const region=$('status');
@@ -134,7 +137,7 @@ function refresh(expanded=new Set()){
           try {value=JSON.parse(value);} catch {status('Der Umriss braucht eine Liste von [x,y]-Paaren.',true);return;}
         } else if(input.type==='number'&&value!=='') value=input.valueAsNumber;
         // An empty outline, header or transom restores the default.
-        if(value===''&&['outline','header','transom','openPane'].includes(key)) value=undefined;
+        if(value===''&&['outline','header','transom','openPane','tileHeight'].includes(key)) value=undefined;
         // Legacy windows use a sill height of 0.8 m. Preserve it when other properties are edited.
         if(model.version===1) model=normalizeModel({version:2,items:model.items.map(item=>item.kind==='window'?{...item,z:.8}:item)});
         if(changeItem(i,key,value,input)) {
@@ -148,6 +151,7 @@ function refresh(expanded=new Set()){
       if(o.kind!=='room'||key!=='h')control(key,title);
     }
     if(['room','wall'].includes(o.kind)) control('material','Oberfläche',materials);
+    if(['wall','window'].includes(o.kind)&&o.tileHeight!==undefined) control('tileHeight','Fliesenhöhe (m)');
     if(o.kind==='room') control('outline','Umriss (optional, Eckpunkte von 0 bis 1)');
     if(o.kind==='window') {
       control('z','Unterkante (m)');

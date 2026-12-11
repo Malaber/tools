@@ -1,5 +1,5 @@
 import {footprint, triangulate} from './geometry.js';
-import {furnitureData} from './furniture-data.js?v=walkthrough';
+import {furnitureData} from './furniture-data.js?v=bathroom';
 
 export function normalizeModel(input) {
   if (!input || ![1, 2].includes(input.version) || !Array.isArray(input.items) || input.items.length > 200) {
@@ -39,8 +39,9 @@ export function normalizeModel(input) {
       if (!Number.isInteger(item.openPane) || (item.z ?? 0) > .05) throw new Error('Ein Durchgang braucht einen bodentiefen Fensterflügel.');
     }
     if (o.transom !== undefined && o.kind === 'window') item.transom = num(o.transom,.15,.85);
-    if (o.finishSide !== undefined && ['wall','room'].includes(o.kind)) item.finishSide = ['north','south','east','west'].includes(o.finishSide) ? o.finishSide : 'all';
-    if (['plain','oak','tile-light','tile-dark','deck','plaster','wall-tile','wall-tile-low'].includes(o.material)) item.material = o.material;
+    if (o.finishSide !== undefined && ['wall','room','window'].includes(o.kind)) item.finishSide = ['north','south','east','west'].includes(o.finishSide) ? o.finishSide : 'all';
+    if (['plain','oak','tile-light','tile-dark','deck','plaster','wall-tile','wall-tile-low','tile-bath'].includes(o.material)) item.material = o.material;
+    if (o.tileHeight !== undefined && ['wall','window'].includes(o.kind)) item.tileHeight=num(o.tileHeight,0,6);
     if (Object.hasOwn(furnitureData, o.asset) && !['room','wall','window','door','railing','glass'].includes(o.kind)) item.asset = o.asset;
     if (o.kind === 'furniture' && !item.asset) throw new Error('Unbekanntes Möbelmodell.');
     if (o.mirror === true && item.asset) item.mirror = true;
@@ -48,6 +49,10 @@ export function normalizeModel(input) {
     return item;
   })};
   if (v2 && input.ceilingHeight !== undefined) model.ceilingHeight=num(input.ceilingHeight,1.9,6);
+  if (v2 && input.startView !== undefined) {
+    const {yaw,pitch}=input.startView??{};
+    model.startView={yaw:num(yaw,-180,180),pitch:num(pitch,-74,74)};
+  }
   if (v2 && input.tour !== undefined) {
     if (!Array.isArray(input.tour) || input.tour.length < 2 || input.tour.length > 80) throw new Error('Eine Tour braucht 2 bis 80 Wegpunkte.');
     model.tour=input.tour.map(pair=>{

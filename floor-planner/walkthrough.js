@@ -1,8 +1,8 @@
 import {footprint} from './geometry.js';
-import {drawWalkthrough} from './scene.js?v=walkthrough';
+import {drawWalkthrough} from './scene.js?v=bathroom';
 
 export function isFitting(item) {
-  return item.fixed ?? (item.asset?.startsWith('kitchen') || ['bathroomSink', 'toilet'].includes(item.asset));
+  return item.fixed ?? (item.asset?.startsWith('kitchen') || ['bathroomSink','toilet','bathWallToilet','bathCeramicBasin','bathShowerMixer','bathTowelRail'].includes(item.asset));
 }
 
 export function walkthroughModel(model, furnished) {
@@ -59,7 +59,9 @@ export function walkableArea(model) {
     const route=model.tour;
     if (route?.length && clear(...route[0])) {
       const [[x,y],[a,b]]=route;
-      return {x,y,yaw:Math.atan2(b-y,a-x),pitch:0};
+      const entry=model.startView;
+      const yaw=entry?entry.yaw*Math.PI/180:Math.atan2(b-y,a-x);
+      return {x,y,yaw,pitch:(entry?.pitch??0)*Math.PI/180};
     }
     // Try the centre of each floor, then the open part of its footprint.
     for(const o of model.items.filter(item=>item.kind==='room')) {
@@ -81,6 +83,7 @@ export function walkthroughMarkup() {
     <div class="walk-options">
       <button data-tour type="button" hidden>Tour starten</button>
       <button data-reset-walk type="button">Zum Start</button>
+      <button data-expand-walk type="button" aria-pressed="false">Ansicht vergrößern</button>
     </div>
     <div class="walk-directions" role="group" aria-label="Bewegung">
       <button data-move="left" type="button" aria-label="Nach links gehen">←</button>
@@ -97,12 +100,19 @@ export function attachWalkthrough(root, view) {
   const panel=root.querySelector('[data-walk-controls]');
   const tourButton=panel.querySelector('[data-tour]');
   const message=panel.querySelector('[data-walk-status]');
+  const expandButton=panel.querySelector('[data-expand-walk]');
   const doc=view.ownerDocument;
   const win=doc.defaultView;
   const held=new Set();
   const keys={w:'forward',a:'left',s:'back',d:'right',arrowup:'forward',arrowdown:'back',arrowleft:'turn-left',arrowright:'turn-right'};
   let source,model,area,camera,route,drag,frame,last=0,active=false;
   const status=text=>{message.textContent=text;};
+  function expand(value) {
+    root.classList.toggle('walk-expanded',value);
+    expandButton.setAttribute('aria-pressed',String(value));
+    expandButton.textContent=value?'Ansicht verkleinern':'Ansicht vergrößern';
+    if(active) pulse();
+  }
   function render() {
     if (!camera || !drawWalkthrough(view,model,camera)) {
       status(camera?'Für den Rundgang wird WebGL benötigt.':'Füge einen begehbaren Boden hinzu.');
@@ -185,12 +195,30 @@ export function attachWalkthrough(root, view) {
     render();
   }
   panel.querySelector('[data-reset-walk]').addEventListener('click',reset);
+  expandButton.addEventListener('click',()=>expand(!root.classList.contains('walk-expanded')));
+  root.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&root.classList.contains('walk-expanded')) {
+      expand(false);
+      expandButton.focus();
+    }
+  });
+  if(win.ResizeObserver) {
+    let width=0,height=0;
+    const observer=new win.ResizeObserver(()=>{
+      if(!view.isConnected) {observer.disconnect();return;}
+      if(width!==view.clientWidth||height!==view.clientHeight) {
+        width=view.clientWidth;
+        height=view.clientHeight;
+        if(active) pulse();
+      }
+    });
+    observer.observe(view);
+  }
   tourButton.addEventListener('click',()=>{
     if(route) {stopTour();return;}
     if(!model.tour||!area.clear(...model.tour[0])) {status('Der Startpunkt der Tour ist blockiert.');return;}
     held.clear();
-    const [[x,y],[a,b]]=model.tour;
-    camera={x,y,yaw:Math.atan2(b-y,a-x),pitch:0};
+    camera=area.start();
     route={index:1};
     tourButton.textContent='Tour anhalten';
     tourButton.setAttribute('aria-pressed','true');
@@ -266,6 +294,7 @@ export function attachWalkthrough(root, view) {
       drag=null;
       held.clear();
       stopTour();
+      expand(false);
       if(frame)win.cancelAnimationFrame(frame);
       frame=0;
       panel.hidden=true;

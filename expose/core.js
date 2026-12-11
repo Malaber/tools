@@ -1,6 +1,6 @@
 import {encodeQR} from '../qr-code/qr.js';
-import {normalizeModel,renderModel} from '../floor-planner/model.js?v=walkthrough';
-import {drawPlan,sceneImage,standaloneSceneScript} from '../floor-planner/scene.js?v=walkthrough';
+import {normalizeModel,renderModel} from '../floor-planner/model.js?v=bathroom';
+import {drawPlan,sceneImage,standaloneSceneScript} from '../floor-planner/scene.js?v=bathroom';
 import {attachWalkthrough, isFitting, walkableArea, walkthroughMarkup, walkthroughModel} from '../floor-planner/walkthrough.js';
 export const themes={
   classic:{name:'Classic · Gelb / Anthrazit',accent:'#efc326',ink:'#383838',className:'theme-classic'},
@@ -10,7 +10,7 @@ export const fields=[
  ['Objekt',[['title','Titel','text',100,''],['location','Ort / Adresse','text',100,''],['available','Verfügbar ab','text',45,''],['offer','Angebotsart','text',45,'Zu vermieten'],['area','Wohnfläche (m²)','text',15,''],['rooms','Zimmer','text',12,''],['floor','Etage','text',35,''],['year','Baujahr','text',20,''],['energy','Energieangaben','textarea',350,'']]],
  ['Mietkonditionen',[['cold','Kaltmiete','text',25,''],['utilities','Nebenkosten','text',25,''],['heating','Heizkosten','text',25,''],['warm','Warmmiete','text',25,''],['deposit','Kaution','text',25,'']]],
  ['Beschreibung',[['features','Ausstattung (eine Zeile pro Punkt)','textarea',900,''],['description','Objektbeschreibung (Website)','textarea',5000,''],['surroundings','Lage (Website)','textarea',4000,''],['summary','Kurzbeschreibung (PDF)','textarea',260,''],['summaryLocation','Kurzbeschreibung Lage (PDF)','textarea',180,'']]],
- ['Kontakt und QR',[['contact','Ansprechpartner / Anbieter','text',60,''],['email','E-Mail','email',80,''],['phone','Telefon','tel',40,''],['url','Öffentliche URL des Exposés','url',500,''],['qrLabel','QR-Beschriftung','text',45,'Online-Exposé ansehen']]],
+ ['Kontakt und QR',[['contact','Ansprechpartner / Anbieter','text',60,''],['email','E-Mail','email',80,''],['phone','Telefon','tel',40,''],['url','Öffentliche URL des Exposés','url',500,''],['qrLabel','QR-Beschriftung','text',45,'Online-Exposé ansehen'],['shareDescription','Linkvorschau · Stichpunkte (optional)','textarea',240,'']]],
  ['Gestaltung',[['theme','Design','select',0,'classic'],['accent','Akzentfarbe','color',0,'#efc326'],['qrColor','QR-Farbe','select',0,'#222222'],['qrStyle','QR-Stil','select',0,'framed']]]
 ];
 export const photoSlots=[['cover','Titelbild'],['interior','Innenansicht'],['bath','Bad / Küche'],['plan','Grundriss'],['extra','Weiteres Foto']];
@@ -69,13 +69,13 @@ function modelStill(p){
  const image=sceneImage(model,p.angle,p.walls,p.elevation);
  return image?'<img class="plan-still" src="'+image+'" alt="3D-Grundriss">':renderModel(model,p.angle,'3d',p.walls,p.elevation);
 }
-export function renderSummary(p){
+export function renderSummary(p,still){
  const f=p.fields;
- const model=modelStill(p);
+ const model=still??modelStill(p);
  const visuals=[model?'<figure><div class="visual">'+model+'</div><figcaption class="visual-note">3D-Grundriss · schematische Darstellung</figcaption></figure>':p.photos.plan?'<figure><div class="visual">'+photo(p,'plan')+'</div><figcaption class="visual-note">Grundriss</figcaption></figure>':'',p.photos.interior?'<figure><div class="visual">'+photo(p,'interior')+'</div><figcaption class="visual-note">Innenansicht</figcaption></figure>':p.photos.bath?'<figure><div class="visual">'+photo(p,'bath')+'</div><figcaption class="visual-note">Weitere Ansicht</figcaption></figure>':''].filter(Boolean);
  return '<article class="summary">'+cover(p,true)+'<div class="summary-body">'+facts(f,true)+' '+prices(f)+contact(f,true)+'</div>'+(visuals.length?'<div class="visuals">'+visuals.join('')+'</div>':'')+'<div class="summary-text">'+textBlock('Objektbeschreibung',crop(f.summary||f.description,260))+textBlock('Lage',crop(f.summaryLocation||f.surroundings,180))+textBlock('Energieangaben',crop(f.energy,350))+'</div><footer class="property-footer"><span>'+escape(crop(f.location,100))+'</span><span>'+escape(crop(f.offer,45)+demoNote(p))+'</span></footer></article>';
 }
-export function renderOnline(p){
+export function renderOnline(p,still){
  const f=p.fields;const images=photoSlots.filter(([key])=>key!=='cover'&&p.photos[key]).map(([key,label])=>'<figure>'+photo(p,key)+'<figcaption>'+escape(label)+'</figcaption></figure>').join('');
  const selected=(key,value)=>p[key]===value?' selected':'';
  const model=p.model?.items.length
@@ -84,7 +84,7 @@ export function renderOnline(p){
      +'<label>Möblierung<select data-furnishing><option value="furnished">Möbliert</option><option value="fixed"'+selected('furnishing','fixed')+'>Nur Einbauten</option></select></label>'
      +'<label>Wände<select data-walls><option value="cutaway">Schnitt</option><option value="full"'+selected('walls','full')+'>Voll</option><option value="none"'+selected('walls','none')+'>Ohne</option></select></label>'
      +'<label>Drehung<input data-angle type="range" min="0" max="360" value="'+p.angle+'"></label><label>Neigung<input data-elevation type="range" min="15" max="80" value="'+p.elevation+'"></label></div>'
-     +'<div data-model-view>'+modelStill(p)+'</div>'+walkthroughMarkup()+'</div><p>Visualisierung zur Orientierung; keine verbindliche Bauzeichnung.</p></section>'
+     +'<div data-model-view>'+(still??modelStill(p))+'</div>'+walkthroughMarkup()+'</div><p>Visualisierung zur Orientierung; keine verbindliche Bauzeichnung.</p></section>'
    : '';
  return '<article class="online">'+cover(p,false)+'<div class="online-content"><div class="online-intro"><div>'+textBlock('Objekt',f.description||f.summary)+facts(f,false)+'</div>'+prices(f)+'</div>'+(images?'<section><h2>Einblicke</h2><div class="gallery">'+images+'</div></section>':'')+model+textBlock('Lage',f.surroundings||f.summaryLocation)+textBlock('Energieangaben',f.energy)+'<div class="online-contact">'+contact(f,false)+'</div></div><footer class="property-footer"><span>'+escape(f.location)+'</span><span>'+escape(f.offer+demoNote(p))+'</span></footer></article>';
 }
@@ -111,9 +111,9 @@ export function attachViewer(root,p){
  for(const control of Object.values(controls))control.addEventListener('input',()=>{if(!frame)frame=requestAnimationFrame(draw);});
  draw();
 }
-export function buildStandalone(p,css){
+export function buildStandalone(p,css,{still,metadata=''}={}){
  // All user text is HTML escaped; JSON embedded in script must also escape '<'.
  const model=JSON.stringify({model:p.model}).replace(/</g,'\\u003c');
  const script=p.model?standaloneSceneScript(p.model,attachViewer,[isFitting,walkthroughModel,walkableArea,attachWalkthrough])+'\nattachViewer(document,'+model+');':'';
- return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+escape(p.fields.title||'Immobilienangebot')+'</title><style>'+css+'\nbody{margin:0;background:#efefed}.property .summary{display:none}@media print{.property .summary{display:flex!important}}</style></head><body><main>'+wrapProperty(p,renderOnline(p)+renderSummary(p))+'</main>'+(script?'<script>'+script+'</'+'script>':'')+'</body></html>';
+ return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>'+escape(p.fields.title||'Immobilienangebot')+'</title>'+metadata+'<style>'+css+'\nbody{margin:0;background:#efefed}.property .summary{display:none}@media print{.property .summary{display:flex!important}}</style></head><body><main>'+wrapProperty(p,renderOnline(p,still)+renderSummary(p,still))+'</main>'+(script?'<script>'+script+'</'+'script>':'')+'</body></html>';
 }

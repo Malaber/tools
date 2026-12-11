@@ -16,3 +16,33 @@
 .property .walking-view {cursor: grab;touch-action: none}
 .property .walking-view:active {cursor: grabbing}
 .property .walking-view:focus-visible {outline: 2px solid #6734d1}
+
+body:has(.walk-expanded) {overflow: hidden}
+.property .viewer.walk-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: auto;
+  background: #f6f7fb;
+  border-radius: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.property .viewer.walk-expanded > :not(.walking-view, .walk-controls) {display: none}
+.property .walk-expanded .walking-view {flex: 1;min-height: 0;display: block;overflow: hidden}
+.property .walk-expanded .walking-view canvas {max-height: 100%;height: 100%;object-fit: contain}
+.property .walk-directions button {min-height: 44px}
+
+@media (min-width: 600px) and (max-height: 540px) {
+  .property .viewer.walk-expanded {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(164px, 26vw, 215px);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 12px;
+    justify-content: stretch;
+  }
+  .property .walk-expanded .walk-controls {align-content: center;padding: 0}
+}
