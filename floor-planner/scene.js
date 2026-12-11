@@ -1,6 +1,6 @@
 import {footprint, triangulate} from './geometry.js';
 import {furnitureData} from './furniture-data.js';
-import {normalizeModel, renderModel} from './model.js';
+import {normalizeModel, renderModel} from './model.js?v=2';
 
 export function buildScene(model, walls, catalog) {
   const opaque = [], transparent = [];
@@ -16,7 +16,7 @@ export function buildScene(model, walls, catalog) {
     const nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
     const length = Math.hypot(nx, ny, nz);
     if (length < 1e-10) return;
-    const side = alpha < 1 ? 1 : .73 + .27 * Math.max(0, (-.38*nx-.43*ny+.82*nz) / length);
+    const side = alpha < 1 ? 1 : .73 + .27 * Math.max(0, (.29*nx-.50*ny+.82*nz) / length);
     const rgb = colorRGB(color).map(value => value * side);
     const vertices = [a, b, c].flatMap(p => [...p, ...rgb, alpha, surface]);
     if (alpha === 1) opaque.push(...vertices);
@@ -89,7 +89,7 @@ export function buildScene(model, walls, catalog) {
     const half=Math.min(thickness*.49,style==='window'?.045:.062);
     if (style==='window' && base===0) box(o.x,o.y,o.w,o.d,-.10,.10,frame);
     if (style==='window' && base>0 && model.version===2) {
-      box(o.x,o.y,o.w,o.d,0,walls==='full'?base:Math.min(base,.75),'#f2eee6');
+      box(o.x,o.y,o.w,o.d,0,base,'#f2eee6');
     }
     edge(0,bar,half,base,height,frame);
     edge(length-bar,length,half,base,height,frame);
@@ -164,20 +164,31 @@ export function createScenePainter(document, catalog) {
   const canvas=document.createElement('canvas');
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:true});
   if(!gl) return null;
-  const program=gl.createProgram();
-  function shader(type, source) {
-    const value=gl.createShader(type);
-    gl.shaderSource(value,source);
-    gl.compileShader(value);
-    if(!gl.getShaderParameter(value,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(value));
-    gl.attachShader(program,value);
-    gl.deleteShader(value);
+  const derivatives=gl.getExtension('OES_standard_derivatives');
+  function makeProgram(vertex,fragment) {
+    const program=gl.createProgram();
+    for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
+      const shader=gl.createShader(type);
+      gl.shaderSource(shader,source);
+      gl.compileShader(shader);
+      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program,shader);
+      gl.deleteShader(shader);
+    }
+    gl.bindAttribLocation(program,0,'position');
+    gl.bindAttribLocation(program,1,'pigment');
+    gl.bindAttribLocation(program,2,'material');
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    return program;
   }
-  shader(gl.VERTEX_SHADER,`
+  const program=makeProgram(`
     attribute vec3 position;
     attribute vec4 pigment;
     attribute float material;
     uniform mat4 projection;
+    uniform mat4 lightProjection;
+    varying vec3 lightPosition;
     varying vec3 world;
     varying vec4 color;
     varying float finish;
@@ -185,11 +196,19 @@ export function createScenePainter(document, catalog) {
       world=position;
       color=pigment;
       finish=material;
+      lightPosition=(lightProjection*vec4(position,1.0)).xyz*0.5+0.5;
       gl_Position=projection*vec4(position,1.0);
     }
-  `);
-  shader(gl.FRAGMENT_SHADER,`
+  `,`
+    ${derivatives?'#extension GL_OES_standard_derivatives : enable\n#define RECEIVER_SLOPE':''}
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
     precision mediump float;
+    #endif
+    uniform sampler2D shadowMap;
+    uniform float shadowTexel;
+    varying vec3 lightPosition;
     varying vec3 world;
     varying vec4 color;
     varying float finish;
@@ -197,6 +216,33 @@ export function createScenePainter(document, catalog) {
     float joint(vec2 q,float edge) {
       vec2 f=abs(fract(q+0.5)-0.5);
       return smoothstep(edge,edge+0.014,min(f.x,f.y));
+    }
+    float shade() {
+      if(shadowTexel==0.0) return 0.0;
+      vec2 slope=vec2(0.0);
+      float bias=0.005;
+      #ifdef RECEIVER_SLOPE
+      // Compare each tap against the receiver plane at that texel.
+      vec3 dx=dFdx(lightPosition);
+      vec3 dy=dFdy(lightPosition);
+      float det=dx.x*dy.y-dx.y*dy.x;
+      if(abs(det)>0.00000001) {
+        slope=clamp(vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/det,vec2(-6.0),vec2(6.0));
+        bias=0.0015;
+      }
+      #endif
+      float amount=0.0;
+      for(int y=-1;y<=1;y++) {
+        for(int x=-1;x<=1;x++) {
+          vec2 offset=vec2(float(x),float(y))*shadowTexel*2.0;
+          vec2 samplePosition=(floor((lightPosition.xy+offset)/shadowTexel)+0.5)*shadowTexel;
+          vec2 encodedDepth=texture2D(shadowMap,samplePosition).rg;
+          float depth=encodedDepth.r+encodedDepth.g/255.0;
+          float receiverDepth=lightPosition.z+dot(samplePosition-lightPosition.xy,slope);
+          amount+=step(depth+bias,receiverDepth);
+        }
+      }
+      return amount/9.0;
     }
     void main() {
       float tone=1.0;
@@ -220,39 +266,84 @@ export function createScenePainter(document, catalog) {
         vec2 uv=vec2(world.x+world.y,world.z);
         tone=0.85+0.15*joint(uv/vec2(0.55,0.29),0.011);
       }
-      gl_FragColor=vec4(color.rgb*tone,color.a);
+      vec3 lit=color.rgb*tone;
+      vec3 ambient=lit*vec3(0.72,0.75,0.80);
+      gl_FragColor=vec4(mix(lit,ambient,shade()*color.a),color.a);
     }
   `);
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
+  gl.disable(gl.DITHER);
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-  gl.clearColor(.947,.943,.926,1);
-  const buffer=gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-  for(const [name,size,offset] of [['position',3,0],['pigment',4,3],['material',1,7]]) {
-    const attribute=gl.getAttribLocation(program,name);
-    gl.enableVertexAttribArray(attribute);
-    gl.vertexAttribPointer(attribute,size,gl.FLOAT,false,32,offset*4);
+  const opaqueBuffer=gl.createBuffer();
+  const glassBuffer=gl.createBuffer();
+  for(let attribute=0;attribute<3;attribute++) gl.enableVertexAttribArray(attribute);
+  function bindGeometry(buffer) {
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,0);
+    gl.vertexAttribPointer(1,4,gl.FLOAT,false,32,12);
+    gl.vertexAttribPointer(2,1,gl.FLOAT,false,32,28);
   }
+
   const projection=gl.getUniformLocation(program,'projection');
-  let lastModel,lastWalls,scene;
-  return (target,model,angle,walls,elevation) => {
-    if(gl.isContextLost()) return false;
-    if(model!==lastModel||walls!==lastWalls) {
-      scene=buildScene(model,walls,catalog);
-      lastModel=model;lastWalls=walls;
-    }
-    const {opaque,transparent}=scene;
-    if(!opaque.length&&!transparent.length) return false;
-    const radians=(Number(angle)||0)*Math.PI/180;
-    const tilt=Math.min(80,Math.max(15,Number(elevation)||34))*Math.PI/180;
-    const c=Math.cos(radians),s=Math.sin(radians),ct=Math.cos(tilt),st=Math.sin(tilt);
-    const u=[c,-s,0],v=[-s*st,-c*st,ct],n=[s*ct,c*ct,st];
-    const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const lightProjection=gl.getUniformLocation(program,'lightProjection');
+  const shadowTexel=gl.getUniformLocation(program,'shadowTexel');
+  const texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+
+  // The light has its own depth pass. It stays fixed as the viewer orbits the scene.
+  const shadowSize=1024;
+  function makeShadowPass() {
+    if(!gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision) return null;
+    const pass=makeProgram(`
+      attribute vec3 position;
+      uniform mat4 projection;
+      void main() { gl_Position=projection*vec4(position,1.0); }
+    `,`
+      precision highp float;
+      void main() {
+        float depth=gl_FragCoord.z;
+        float remainder=fract(depth*255.0);
+        gl_FragColor=vec4(depth-remainder/255.0,remainder,0.0,1.0);
+      }
+    `);
+    const framebuffer=gl.createFramebuffer();
+    const depth=gl.createRenderbuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,shadowSize,shadowSize,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,shadowSize,shadowSize);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+    const complete=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(complete) return {program:pass,framebuffer,projection:gl.getUniformLocation(pass,'projection')};
+    gl.deleteRenderbuffer(depth);
+    gl.deleteFramebuffer(framebuffer);
+    gl.deleteProgram(pass);
+    return null;
+  }
+
+  let shadowPass;
+  try { shadowPass=makeShadowPass(); } catch { shadowPass=null; }
+  if(!shadowPass) {
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,0,0,255]));
+  }
+
+  const radians=degrees=>degrees*Math.PI/180;
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  function basis(angle,tilt) {
+    const c=Math.cos(radians(angle)),s=Math.sin(radians(angle));
+    const ct=Math.cos(radians(tilt)),st=Math.sin(radians(tilt));
+    return [[c,-s,0],[-s*st,-c*st,ct],[s*ct,c*ct,st]];
+  }
+
+  function fit(scene,[u,v,n],width,height,padding) {
     let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity,near=-Infinity,far=Infinity;
-    function fit(vertices) {
+    function fitVertices(vertices) {
       for(let i=0;i<vertices.length;i+=8) {
         const p=[vertices[i],vertices[i+1],vertices[i+2]];
         const x=dot(p,u),y=dot(p,v),z=dot(p,n);
@@ -260,24 +351,63 @@ export function createScenePainter(document, catalog) {
         far=Math.min(far,z);near=Math.max(near,z);
       }
     }
-    fit(opaque);for(const face of transparent) fit(face.vertices);
+    fitVertices(scene.opaque);
+    for(const face of scene.transparent) fitVertices(face.vertices);
+    const scale=padding*Math.min(width/Math.max(.05,right-left),height/Math.max(.05,top-bottom));
+    const sx=2*scale/width,sy=2*scale/height,sz=-1.85/Math.max(.05,near-far);
+    return new Float32Array([
+      u[0]*sx,v[0]*sy,n[0]*sz,0,u[1]*sx,v[1]*sy,n[1]*sz,0,u[2]*sx,v[2]*sy,n[2]*sz,0,
+      -(right+left)*sx/2,-(top+bottom)*sy/2,-(near+far)*sz/2,1
+    ]);
+  }
+
+  const lightBasis=basis(150,55);
+  const unlitMatrix=new Float32Array(16);
+  let lastModel,lastWalls,scene,lightMatrix=unlitMatrix;
+  return (target,model,angle,walls,elevation) => {
+    if(gl.isContextLost()) return false;
+    const changed=model!==lastModel||walls!==lastWalls;
+    if(changed) {
+      scene=buildScene(model,walls,catalog);
+      lastModel=model;lastWalls=walls;
+    }
+    const {opaque,transparent}=scene;
+    if(!opaque.length&&!transparent.length) return false;
+
     const width=target.width,height=target.height;
     if(canvas.width!==width) canvas.width=width;
     if(canvas.height!==height) canvas.height=height;
-    const scale=.90*Math.min(width/Math.max(.05,right-left),height/Math.max(.05,top-bottom));
-    const sx=2*scale/width,sy=2*scale/height,sz=-1.85/Math.max(.05,near-far);
+    bindGeometry(opaqueBuffer);
+    if(changed) {
+      gl.bufferData(gl.ARRAY_BUFFER,opaque,gl.STATIC_DRAW);
+      if(shadowPass) {
+        lightMatrix=fit(scene,lightBasis,shadowSize,shadowSize,.93);
+        gl.useProgram(shadowPass.program);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,shadowPass.framebuffer);
+        gl.viewport(0,0,shadowSize,shadowSize);
+        gl.uniformMatrix4fv(shadowPass.projection,false,lightMatrix);
+        gl.clearColor(1,0,0,1);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLES,0,opaque.length/8);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      }
+    }
+
+    const camera=basis(Number(angle)||0,Math.min(80,Math.max(15,Number(elevation)||34)));
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(projection,false,fit(scene,camera,width,height,.90));
+    gl.uniformMatrix4fv(lightProjection,false,lightMatrix);
+    gl.uniform1f(shadowTexel,shadowPass?1/shadowSize:0);
     gl.viewport(0,0,width,height);
-    gl.uniformMatrix4fv(projection,false,new Float32Array([
-      u[0]*sx,v[0]*sy,n[0]*sz,0,u[1]*sx,v[1]*sy,n[1]*sz,0,u[2]*sx,v[2]*sy,n[2]*sz,0,
-      -(right+left)*sx/2,-(top+bottom)*sy/2,-(near+far)*sz/2,1
-    ]));
+    gl.clearColor(.947,.943,.926,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.bufferData(gl.ARRAY_BUFFER,opaque,gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.TRIANGLES,0,opaque.length/8);
     if(transparent.length) {
+      const n=camera[2];
       const blended=new Float32Array(transparent.slice().sort((a,b)=>dot(a.center,n)-dot(b.center,n)).flatMap(face=>face.vertices));
       gl.enable(gl.BLEND);
       gl.depthMask(false);
+      bindGeometry(glassBuffer);
       gl.bufferData(gl.ARRAY_BUFFER,blended,gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES,0,blended.length/8);
       gl.depthMask(true);

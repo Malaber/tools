@@ -1,8 +1,11 @@
-import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js';
-import {drawPlan,sceneImage} from './scene.js';
+import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js?v=2';
+import {drawPlan,sceneImage} from './scene.js?v=2';
 import {furnitureData} from './furniture-data.js';
 
 const $=id=>document.getElementById(id);
+const objects=$('objects');
+const view=$('view');
+const emptyView=$('empty-view');
 let model={version:2,items:[]};
 const presets={
   room:[4,3,0,'#c09f78'],wall:[4,.15,2.5,'#f2eee6'],door:[.9,.15,2.08,'#c09f78'],
@@ -23,11 +26,16 @@ const catalogNames={
   kitchenOvenTower:'Hochschrank mit Backofen',desk:'Arbeitstisch',washer:'Waschmaschine',
   bathroomSink:'Waschtisch',toilet:'WC'
 };
-const status=s=>$('status').textContent=s;
+function status(message,error=false) {
+  const region=$('status');
+  region.textContent=message;
+  region.toggleAttribute('data-error',error);
+}
 let pendingFrame=0;
 function draw(){
-  drawPlan($('view'),model,+$('angle').value,$('mode').value,$('walls').value,+$('elevation').value);
-  $('view').classList.toggle('editable-plan',$('mode').value==='2d');
+  if(model.items.length) drawPlan(view,model,+$('angle').value,$('mode').value,$('walls').value,+$('elevation').value);
+  else if(emptyView.parentElement!==view) view.replaceChildren(emptyView);
+  view.classList.toggle('editable-plan',$('mode').value==='2d');
 }
 function scheduleDraw(){
   if(!pendingFrame) pendingFrame=requestAnimationFrame(()=>{pendingFrame=0;draw();});
@@ -36,16 +44,54 @@ function changeItem(index,key,value,input) {
   try {
     model=normalizeModel({...model,version:2,items:model.items.map((item,j)=>index===j?{...item,[key]:value}:item)});
     draw();status('');
+    return true;
   } catch(e) {
-    status(e.message);
+    status(e.message,true);
     input.value=key==='outline'?JSON.stringify(model.items[index].outline??[]):model.items[index][key]??'';
+    return false;
   }
 }
-function refresh(){
-  $('objects').replaceChildren();
+function expandedCards() {
+  const expanded=new Set();
+  for(const [index,card] of Array.from(objects.children).entries()) {
+    if(card.open) expanded.add(index);
+  }
+  return expanded;
+}
+function refresh(expanded=new Set()){
+  const scrollPosition=objects.scrollTop;
+  const cards=document.createDocumentFragment();
+  $('objects-count').textContent=model.items.length;
+  $('objects-count').setAttribute('aria-label',model.items.length===1?'1 Objekt':model.items.length+' Objekte');
   model.items.forEach((o,i)=>{
-    const f=document.createElement('fieldset'), legend=document.createElement('legend'),fields=document.createElement('div');
-    legend.textContent=(i+1)+' · '+names[o.kind];f.append(legend,fields);
+    const card=document.createElement('details');
+    const summary=document.createElement('summary');
+    const swatch=document.createElement('span');
+    const heading=document.createElement('span');
+    const title=document.createElement('strong');
+    const category=document.createElement('small');
+    const f=document.createElement('fieldset');
+    const legend=document.createElement('legend');
+    const fields=document.createElement('div');
+    card.className='object-card';
+    card.open=expanded.has(i);
+    swatch.className='object-color';
+    swatch.style.backgroundColor=o.color;
+    swatch.setAttribute('aria-hidden','true');
+    title.className='object-title';
+    category.className='object-kind';
+    category.textContent=names[o.kind];
+    function updateTitle(label) {
+      title.textContent=label.trim()||names[o.kind];
+      category.hidden=title.textContent===category.textContent;
+      legend.textContent=title.textContent;
+    }
+    updateTitle(o.label);
+    fields.className='object-fields';
+    heading.append(title,category);
+    summary.append(swatch,heading);
+    f.append(legend,fields);
+    card.append(summary,f);
     function control(key,title,options) {
       const l=document.createElement('label');
       l.textContent=title;
@@ -57,18 +103,22 @@ function refresh(){
         input.maxLength=60;
         if(input.type==='number')input.step=key==='panes'?'1':'any';
       }
+      if(key==='asset') l.className='asset-field';
       const defaults={material:'plain',rotation:0,z:model.version===1&&o.kind==='window'?.8:0,panes:1,transom:'',header:''};
       input.value=isOutline?(o.outline?JSON.stringify(o.outline):''):o[key]??defaults[key]??'';
       input.addEventListener('change',()=>{
         let value=input.value;
         if(isOutline&&value.trim()) {
-          try {value=JSON.parse(value);} catch {status('Der Umriss braucht eine Liste von [x,y]-Paaren.');return;}
+          try {value=JSON.parse(value);} catch {status('Der Umriss braucht eine Liste von [x,y]-Paaren.',true);return;}
         } else if(input.type==='number'&&value!=='') value=input.valueAsNumber;
         // An empty outline, header or transom restores the default.
         if(value===''&&['outline','header','transom'].includes(key)) value=undefined;
         // Legacy windows use a sill height of 0.8 m. Preserve it when other properties are edited.
         if(model.version===1) model=normalizeModel({version:2,items:model.items.map(item=>item.kind==='window'?{...item,z:.8}:item)});
-        changeItem(i,key,value,input);
+        if(changeItem(i,key,value,input)) {
+          if(key==='label') updateTitle(model.items[i].label);
+          if(key==='color') swatch.style.backgroundColor=model.items[i].color;
+        }
       });
       l.append(input);fields.append(l);
     }
@@ -88,20 +138,36 @@ function refresh(){
       control('rotation','Drehung (°)');
       control('z','Unterkante (m)');
     }
-    const remove=document.createElement('button');remove.type='button';remove.textContent='Entfernen';
-    remove.addEventListener('click',()=>{model={...model,items:model.items.filter((_,index)=>index!==i)};refresh();});
-    f.append(remove);$('objects').append(f);
-  });draw();
+    const remove=document.createElement('button');
+    remove.type='button';
+    remove.className='quiet-action';
+    remove.textContent='Objekt entfernen';
+    remove.addEventListener('click',()=>{
+      const expanded=expandedCards();
+      expanded.delete(i);
+      model={...model,items:model.items.filter((_,index)=>index!==i)};
+      refresh(new Set([...expanded].map(index=>index>i?index-1:index)));
+      const next=objects.children[Math.min(i,objects.children.length-1)];
+      (next?.querySelector('summary')??$('add')).focus();
+    });
+    f.append(remove);
+    cards.append(card);
+  });
+  objects.replaceChildren(cards);
+  objects.scrollTop=expanded.size?scrollPosition:0;
+  draw();
 }
 $('add').onclick=()=>{
-  if(model.items.length>=200){status('Maximal 200 Objekte.');return;}
+  if(model.items.length>=200){status('Maximal 200 Objekte.',true);return;}
   const kind=$('kind').value,[w,d,h,color]=presets[kind];
   const items=model.version===1?model.items.map(item=>item.kind==='window'?{...item,z:.8}:item):model.items;
+  const expanded=expandedCards();
+  expanded.add(items.length);
   model={version:2,items:[...items,{kind,label:names[kind],x:0,y:0,w,d,h,color,...(Object.hasOwn(defaultAssets,kind)?{asset:defaultAssets[kind]}:{})}]};
-  refresh();$('objects').lastElementChild.querySelector('input').focus();
+  refresh(expanded);objects.lastElementChild.querySelector('input').focus();
 };
-$('sample').onclick=()=>{if(!model.items.length||confirm('Aktuelles Modell durch Beispiel ersetzen?')){model=exampleModel();refresh();}};
-$('clear').onclick=()=>{if(confirm('Alle Objekte entfernen?')){model={version:2,items:[]};refresh();}};
+$('sample').onclick=()=>{if(!model.items.length||confirm('Aktuelles Modell durch Beispiel ersetzen?')){model=exampleModel();refresh();status('Beispiel geladen.');}};
+$('clear').onclick=()=>{if(confirm('Alle Objekte entfernen?')){model={version:2,items:[]};refresh();status('Alle Objekte entfernt.');}};
 for(const id of ['angle','mode','walls','elevation'])$(id).addEventListener('input',scheduleDraw);
 // Drag individual objects in the top-down plan. Keep the original SVG scale until
 // release, otherwise auto-fit would change coordinates during a drag.
@@ -130,7 +196,7 @@ function finishDrag(e,commit){
   const moved={...o,x:snap(o.x+d.dx/d.scale),y:snap(o.y+d.dy/d.scale)};
   model={...model,items:model.items.map((item,index)=>index===d.index?moved:item)};
  }
- refresh();
+ refresh(expandedCards());
 }
 $('view').addEventListener('pointerup',e=>finishDrag(e,true));
 $('view').addEventListener('pointercancel',e=>finishDrag(e,false));
@@ -148,7 +214,7 @@ $('png').onclick=async()=>{
    const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(!blob)throw new Error('PNG-Export fehlgeschlagen.');
    downloadFile(blob,'floor-plan.png','image/png');
   }finally{URL.revokeObjectURL(url);}
- }catch(e){status(e.message);}
+ }catch(e){status(e.message,true);}
 };
 $('save').onclick=()=>downloadFile(JSON.stringify(model,null,2),'floor-plan.json','application/json');
 $('svg').onclick=()=>{
@@ -156,6 +222,6 @@ $('svg').onclick=()=>{
   const svg=image?'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1040" role="img" aria-label="3D-Grundriss"><image width="1600" height="1040" href="'+image+'"/></svg>':fallbackSvg();
   downloadFile(svg,'floor-plan.svg','image/svg+xml');
 };
-$('load').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>500000)throw new Error('Datei zu groß.');model=normalizeModel(JSON.parse(await file.text()));refresh();status('Projekt geöffnet.');}catch(err){status(err.message);}finally{e.target.value='';}};
-$('transfer').onclick=()=>{try{sessionStorage.setItem('malaber-floor-plan-v1',JSON.stringify({model,angle:+$('angle').value,elevation:+$('elevation').value,walls:$('walls').value}));location.href='../expose/';}catch(e){status('Browser-Speicher nicht verfügbar. Bitte JSON exportieren.');}};
+$('load').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>500000)throw new Error('Datei zu groß.');model=normalizeModel(JSON.parse(await file.text()));refresh();status('Projekt geöffnet.');}catch(err){status(err.message,true);}finally{e.target.value='';}};
+$('transfer').onclick=()=>{try{sessionStorage.setItem('malaber-floor-plan-v1',JSON.stringify({model,angle:+$('angle').value,elevation:+$('elevation').value,walls:$('walls').value}));location.href='../expose/';}catch(e){status('Browser-Speicher nicht verfügbar. Bitte JSON exportieren.',true);}};
 refresh();
