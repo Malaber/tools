@@ -1,4 +1,5 @@
-import {fields,photoSlots,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer} from './core.js';
+import {attachGallery} from './interactions.js';
+import {fields,photoSlots,photoEntries,photoFocus,maxGalleryPhotos,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer} from './core.js';
 import {normalizeModel,downloadFile} from '../floor-planner/model.js';
 import {serializeProject,parseProject,extractDesign,applyDesign,readPresets,writePresets,saveProject,listProjects,loadProject,deleteProject,MAX_PROJECT_FILE} from './storage.js';
 import {examples,loadExample} from './examples.js';
@@ -23,7 +24,7 @@ function render(){
  const online=$('view-mode').value==='online';
  $('preview').innerHTML=wrapProperty(p,(online?renderOnline(p):'')+renderSummary(p));
  $('preview').querySelector('.summary').hidden=online;
- if(online)attachViewer($('preview'),p);
+ if(online){attachViewer($('preview'),p);attachGallery($('preview'));}
  $('model-status').textContent=p.model?p.model.items.length+' Objekte im Modell.':'Kein Modell geladen.';
  for(const [key,node] of photoStatus){
   node.textContent=p.photos[key]?(p.stockSlots.includes(key)?'Stockfoto · vor Veröffentlichung ersetzen':'Bild geladen'):'Kein Bild';const thumb=photoThumbs.get(key),src=p.photos[key];
@@ -37,7 +38,7 @@ function render(){
 function sync(){
  for(const [key,node] of controls)node.value=p.fields[key];
  for(const key of ['angle','elevation','walls'])$(key).value=p[key];
- for(const node of photoInputs.values())node.value='';
+ renderPhotoControls();
  $('view-mode').value=p.viewMode;$('zoom').value=p.zoom;
  render();
 }
@@ -59,12 +60,65 @@ async function loadPhoto(file){
  const bitmap=await createImageBitmap(file);
  try{const c=document.createElement('canvas'),s=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));c.width=Math.max(1,Math.round(bitmap.width*s));c.height=Math.max(1,Math.round(bitmap.height*s));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(bitmap,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.9);}finally{bitmap.close();}
 }
-for(const [key,title] of photoSlots){
- const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),note=document.createElement('small'),remove=document.createElement('button'),thumb=document.createElement('img');row.className='photo-row';label.textContent=title;input.type='file';input.accept='image/jpeg,image/png,image/webp';label.append(input);remove.type='button';remove.textContent='Entfernen';thumb.className='photo-thumb';thumb.alt=title;thumb.hidden=true;row.append(thumb,label,note,remove);$('photos').append(row);photoInputs.set(key,input);photoStatus.set(key,note);photoThumbs.set(key,thumb);
- let generation=0;
- input.onchange=async()=>{const token=++generation,project=p;try{const file=input.files[0];if(!file)return;const data=await loadPhoto(file);if(token!==generation||project!==p)return;p.photos[key]=data;p.stockSlots=p.stockSlots.filter(slot=>slot!==key);changed();render();status('Bild geladen.');}catch(e){status(e.message);}finally{if(token===generation)input.value='';}};
- remove.onclick=()=>{generation++;delete p.photos[key];p.stockSlots=p.stockSlots.filter(slot=>slot!==key);input.value='';changed();render();};
+function renderPhotoControls(){
+ const container=$('photos');
+ container.replaceChildren();
+ photoInputs.clear();photoStatus.clear();photoThumbs.clear();
+ for(const [key,title] of photoEntries(p)){
+  const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),note=document.createElement('small'),remove=document.createElement('button'),thumb=document.createElement('img');
+  row.className='photo-row';label.textContent=title;input.type='file';input.accept='image/jpeg,image/png,image/webp';label.append(input);
+  remove.type='button';remove.textContent='Entfernen';thumb.className='photo-thumb';thumb.alt=title;thumb.hidden=true;
+  const caption=document.createElement('label'),captionInput=document.createElement('input');
+  caption.textContent='Bildbeschriftung';captionInput.value=p.photoLabels[key]||'';captionInput.maxLength=120;caption.append(captionInput);
+  captionInput.addEventListener('input',()=>{
+   p.photoLabels[key]=captionInput.value;
+   changed();render();
+  });
+  row.append(thumb,label,note,caption);
+  if(photoSlots.some(([id])=>id===key)){
+   const crop=document.createElement('div');crop.className='photo-crop';
+   for(const [index,name] of ['Horizontal','Vertikal'].entries()){
+    const axis=document.createElement('label'),position=document.createElement('input');
+    axis.textContent='Ausschnitt '+name;
+    position.type='range';position.min=0;position.max=100;position.value=photoFocus(p,key)[index];
+    position.addEventListener('input',()=>{
+     const focus=[...photoFocus(p,key)];focus[index]=+position.value;p.photoCrops[key]=focus;
+     changed();render();
+    });
+    axis.append(position);crop.append(axis);
+   }
+   row.append(crop);
+  }
+  row.append(remove);container.append(row);
+  photoInputs.set(key,input);photoStatus.set(key,note);photoThumbs.set(key,thumb);
+  let generation=0;
+  input.onchange=async()=>{
+   const token=++generation,project=p;
+   try{
+    const file=input.files[0];if(!file)return;
+    const data=await loadPhoto(file);
+    if(token!==generation||project!==p||!input.isConnected)return;
+    p.photos[key]=data;p.stockSlots=p.stockSlots.filter(slot=>slot!==key);
+    changed();render();status('Bild geladen.');
+   }catch(e){if(token===generation&&input.isConnected)status(e.message);}
+   finally{if(token===generation)input.value='';}
+  };
+  remove.onclick=()=>{
+   generation++;delete p.photos[key];p.stockSlots=p.stockSlots.filter(slot=>slot!==key);input.value='';
+   if(p.gallery.includes(key)){
+    p.gallery=p.gallery.filter(id=>id!==key);delete p.photoLabels[key];delete p.photoCrops[key];
+    renderPhotoControls();
+    $('add-gallery-photo').focus();
+   }
+   changed();render();
+  };
+ }
+ $('add-gallery-photo').disabled=p.gallery.length>=maxGalleryPhotos;
 }
+$('add-gallery-photo').onclick=()=>{
+ const id='gallery-'+crypto.randomUUID();
+ p.gallery.push(id);changed();renderPhotoControls();render();photoInputs.get(id).focus();
+};
 $('editor').addEventListener('submit',e=>e.preventDefault());
 for(const key of ['angle','elevation','walls'])$(key).addEventListener('input',()=>{p[key]=key==='walls'?$(key).value:+$(key).value;changed();render();});
 $('view-mode').onchange=()=>{p.viewMode=$('view-mode').value;changed();render();};
