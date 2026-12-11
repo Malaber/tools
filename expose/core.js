@@ -109,7 +109,7 @@ export function renderSummary(p,still){
  for(const key of ['plan','interior','bath','extra']){
   if(p.photos[key]&&!(key==='plan'&&model)&&visuals.length<3)visuals.push(imageFigure(p,key,true));
  }
- return '<article class="summary" aria-label="Druckzusammenfassung">'+cover(p,true)+'<div class="summary-body">'+facts(f,true)+prices(f)+contact(f)+'</div>'+(visuals.length?'<div class="visuals" style="--visual-count:'+visuals.length+'">'+visuals.join('')+'</div>':'')+'<div class="summary-text">'+textBlock('Objekt',crop(f.summary||f.description,260))+textBlock('Lage',crop(f.summaryLocation||f.surroundings,180))+textBlock('Energieangaben',crop(f.energy,350))+'</div><footer class="property-footer"><span>'+escape(f.photoNote||crop(f.location,100))+'</span><span>'+escape(crop(f.offer,45)+demoNote(p))+'</span></footer></article>';
+ return '<article class="summary" aria-label="Druckzusammenfassung">'+cover(p,true)+'<div class="summary-body">'+facts(f,true)+prices(f)+contact(f)+'</div>'+(visuals.length?'<div class="visuals" style="--visual-count:'+visuals.length+'">'+visuals.join('')+'</div>':'')+'<div class="summary-text">'+textBlock('Objekt',crop(f.summary||f.description,260))+textBlock('Lage',crop(f.summaryLocation||f.surroundings,180))+textBlock('Energieangaben',crop(f.energy,350))+'</div><footer class="property-footer"><span>'+escape(f.photoNote||crop(f.location,100))+'</span>'+(p.stockSlots?.length?'<span>Beispielbilder (Stockfotos)</span>':'')+'</footer></article>';
 }
 export function renderOnline(p,still){
  const f=p.fields;
