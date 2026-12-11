@@ -1,0 +1,31 @@
+/* Shared controls and panels for the Exposé editor and floor planner. */
+.property-studio{
+ --ui-ink:#11182f;--ui-muted:#626b7e;--ui-line:#e1e4ec;--ui-accent:#6734d1;--ui-bg:#f3f5f9;
+ font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ color:var(--ui-ink);max-width:1600px;margin-inline:auto;padding:clamp(16px,3vw,40px);line-height:1.55
+}
+body:has(.property-studio){background:#f6f7fb}
+.property-studio .studio-header{display:flex;justify-content:space-between;align-items:end;gap:20px;margin:0 0 24px}
+.property-studio .studio-header h1{font-size:clamp(30px,4vw,47px);letter-spacing:-.055em;line-height:1.1;margin:.2rem 0 .45rem}
+.property-studio .studio-header h1 span{color:var(--ui-accent)}
+.property-studio .studio-header p{margin:0;color:var(--ui-muted);font-size:14px}
+.property-studio .studio-header .eyebrow{font-size:10px;font-weight:750;letter-spacing:.13em;color:var(--ui-muted);margin:0}
+.property-studio .studio-link{color:var(--ui-accent);font-size:13px;font-weight:700;white-space:nowrap;text-decoration:none}
+.property-studio .project-bar{border:1px solid var(--ui-line);background:#fff;border-radius:14px;padding:16px;margin-bottom:18px;box-shadow:0 3px 12px #11182f05}
+.property-studio .project-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.property-studio .project-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.property-studio button,.property-studio .file-button{font-family:inherit;font-size:12px;font-weight:650;line-height:1.35;min-height:36px;border:1px solid #d5d9e3;background:#fff;color:var(--ui-ink);border-radius:8px;padding:9px 13px;cursor:pointer;transition:background .15s,border-color .15s;box-sizing:border-box}
+.property-studio button:hover,.property-studio .file-button:hover{background:#f5f3ff;border-color:#b9a5ef}
+.property-studio button.primary{background:#171d36;color:#fff;border-color:#171d36}
+.property-studio button.primary:hover{background:#3c276f;border-color:#3c276f}
+.property-studio button:disabled{opacity:.5;cursor:not-allowed}
+.property-studio button:focus-visible,.property-studio a:focus-visible,.property-studio input:focus-visible,.property-studio select:focus-visible,.property-studio textarea:focus-visible,.property-studio .file-button:focus-within{outline:2px solid var(--ui-accent);outline-offset:3px}
+.property-studio .file-button{position:relative;display:inline-flex;align-items:center}
+.property-studio .file-button input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.property-studio button,.property-studio .file-button{transition:none}}
+
+@media(max-width:550px){
+ .property-studio .studio-header{align-items:start;flex-direction:column;gap:12px}
+ .property-studio .project-actions{width:100%}
+ .property-studio .project-actions>*{flex:1;text-align:center;justify-content:center}
+}

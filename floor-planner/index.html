@@ -1,9 +1,83 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Wohnungsplaner 3D</title><meta name="description" content="Draw a metre-based apartment plan, furnish it, preview it in 3D and export it to your property brochure."><link rel="stylesheet" href="planner.css"><script type="module" src="planner.js"></script></head>
-<body><main class="planner"><header><p class="eyebrow">IMMOBILIEN · GRUNDRISS</p><h1>Wohnungsplaner 3D</h1><p>Räume, Wände und Möbel maßgenau in Metern anlegen. Die perspektivische Darstellung ist eine schematische Visualisierung, kein Bauplan.</p><a href="../expose/">Zum Exposé-Editor</a></header>
-<div class="layout"><section class="panel"><h2>Objekte</h2><p>Positionen beziehen sich auf die linke obere Ecke des Grundrisses. In der 2D-Ansicht kannst du Objekte auch direkt verschieben. Für Türen und Fenster eine Lücke zwischen Wandsegmenten lassen. Böden können einen zusammenhängenden Umriss haben.</p>
-<div class="actions"><button id="sample" type="button">Beispiel laden</button><button id="clear" type="button">Alles löschen</button></div>
-<label>Objekttyp <select id="kind"><option value="room">Raum / Boden</option><option value="wall">Wand</option><option value="door">Türöffnung</option><option value="window">Fenster</option><option value="bed">Bett</option><option value="sofa">Sofa</option><option value="table">Tisch</option><option value="cabinet">Schrank</option><option value="furniture">Katalogmöbel</option><option value="railing">Geländer</option><option value="glass">Glastrennwand</option><option value="custom">Quader</option></select></label>
-<button id="add" type="button">Objekt hinzufügen</button><div id="objects"></div>
-</section><section class="panel preview"><h2>Vorschau</h2><div class="controls"><label>Ansicht <select id="mode"><option value="3d">3D</option><option value="2d">2D</option></select></label><label>Drehung <input id="angle" type="range" min="0" max="360" value="45"></label><label>Neigung <input id="elevation" type="range" min="15" max="80" value="34"></label><label>Wände <select id="walls"><option value="cutaway">Schnitt</option><option value="full">Voll</option><option value="none">Ausblenden</option></select></label></div><div id="view"></div>
-<div class="actions"><button id="svg" type="button">3D-Ansicht als SVG</button><button id="png" type="button">3D-Ansicht als PNG</button><button id="save" type="button">Projekt JSON</button><button id="transfer" type="button">In Exposé übernehmen</button></div><label>Projekt öffnen <input id="load" type="file" accept=".json,application/json"></label><p id="status" role="status" aria-live="polite"></p></section></div></main></body></html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wohnungsplaner 3D</title>
+  <meta name="description" content="Draw a metre-based apartment plan, furnish it, preview it in 3D and export it to your property brochure.">
+  <link rel="stylesheet" href="../assets/property-studio.css">
+  <link rel="stylesheet" href="planner.css?v=studio">
+  <script type="module" src="planner.js?v=studio"></script>
+</head>
+<body>
+<main class="planner property-studio">
+  <header class="studio-header">
+    <div>
+      <p class="eyebrow">MALABER TOOLS / IMMOBILIEN</p>
+      <h1>Wohnungsplaner 3D<span>.</span></h1>
+      <p>Zeichne und möbliere deinen Grundriss für das Exposé.</p>
+    </div>
+    <a class="studio-link" href="../expose/">Zum Exposé Studio <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <section class="project-bar" aria-label="Projektaktionen">
+    <div class="project-actions">
+      <label class="file-button" for="load">JSON importieren<input id="load" type="file" accept=".json,application/json"></label>
+      <button id="sample" type="button">Beispiel laden</button>
+      <button id="save" type="button">JSON exportieren</button>
+    </div>
+    <button id="transfer" class="primary" type="button">In Exposé übernehmen</button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <div class="planner-workspace">
+    <section class="preview-panel" aria-labelledby="preview-title">
+      <div class="preview-toolbar">
+        <div class="panel-heading"><h2 id="preview-title">Vorschau</h2></div>
+        <div class="camera-controls">
+          <label>Ansicht <select id="mode"><option value="3d">3D</option><option value="2d">2D</option></select></label>
+          <label>Wände <select id="walls"><option value="cutaway">Schnitt</option><option value="full">Voll</option><option value="none">Ausblenden</option></select></label>
+          <label>Drehung <input id="angle" type="range" min="0" max="360" value="45"></label>
+          <label>Neigung <input id="elevation" type="range" min="15" max="80" value="34"></label>
+        </div>
+      </div>
+      <div id="view">
+        <div class="empty-view" id="empty-view"><strong>Noch kein Grundriss</strong><p>Importiere eine JSON-Datei, lade das Beispiel oder füge ein Objekt hinzu.</p></div>
+      </div>
+      <div class="image-actions" role="group" aria-label="3D-Ansicht exportieren">
+        <button id="png" type="button">PNG herunterladen</button>
+        <button id="svg" type="button">SVG herunterladen</button>
+      </div>
+    </section>
+
+    <section class="editor-panel" aria-labelledby="objects-title">
+      <div class="panel-heading">
+        <h2 id="objects-title">Objekte <span id="objects-count" class="objects-count" aria-label="0 Objekte">0</span></h2>
+        <button id="clear" type="button" class="quiet-action">Alle entfernen</button>
+      </div>
+      <p class="field-help">Verschiebe Objekte direkt in der 2D-Ansicht. Lass in Wänden Platz für Türen und Fenster.</p>
+      <div class="add-object">
+        <label>Objekttyp
+          <select id="kind">
+            <option value="room">Raum / Boden</option>
+            <option value="wall">Wand</option>
+            <option value="door">Türöffnung</option>
+            <option value="window">Fenster</option>
+            <option value="bed">Bett</option>
+            <option value="sofa">Sofa</option>
+            <option value="table">Tisch</option>
+            <option value="cabinet">Schrank</option>
+            <option value="furniture">Katalogmöbel</option>
+            <option value="railing">Geländer</option>
+            <option value="glass">Glastrennwand</option>
+            <option value="custom">Quader</option>
+          </select>
+        </label>
+        <button id="add" type="button" class="primary">Hinzufügen</button>
+      </div>
+      <div id="objects"></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

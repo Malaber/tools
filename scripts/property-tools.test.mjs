@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeModel,renderModel,exampleModel} from '../floor-planner/model.js';
+import {buildScene} from '../floor-planner/scene.js';
 import {defaultProject,normalizeProject,renderSummary,buildStandalone,styledQR,safeURL} from '../expose/core.js';
 test('model validation and safe SVG projection',()=>{
  const m=exampleModel();
@@ -44,4 +45,14 @@ test('version 2 supports concave floors, floor-level glazing and reusable furnit
  const project=defaultProject();project.model=model;
  assert.match(buildStandalone(project,''),/const furnitureData=\{"chairCushion":/);
  assert.doesNotMatch(buildStandalone(project,''),/"bedDouble":\{/);
+});
+
+test('raised windows retain a solid sill up to the glazing in cutaway view', () => {
+ const model=normalizeModel({version:2,items:[
+   {kind:'window',x:0,y:0,w:.8,d:.2,z:.95,h:1.23,header:2.5,color:'#f6f5ee'},
+ ]});
+ const {opaque,transparent}=buildScene(model,'cutaway',{});
+ const vertices=Array.from({length:opaque.length/8},(_,i)=>opaque.subarray(i*8,i*8+3));
+ assert.ok(vertices.some(([x,y,z])=>x===0&&y===0&&Math.abs(z-.95)<1e-6));
+ assert.ok(transparent.length>0);
 });
