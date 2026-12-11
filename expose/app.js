@@ -1,7 +1,9 @@
-import {fields,photoSlots,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer,buildStandalone} from './core.js';
+import {fields,photoSlots,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer} from './core.js';
 import {normalizeModel,downloadFile} from '../floor-planner/model.js';
 import {serializeProject,parseProject,extractDesign,applyDesign,readPresets,writePresets,saveProject,listProjects,loadProject,deleteProject,MAX_PROJECT_FILE} from './storage.js';
 import {examples,loadExample} from './examples.js';
+import {buildWebsiteFiles,publicPageURL,shareDetails} from './website.js';
+import {createZip} from './zip.js';
 const $=id=>document.getElementById(id);
 let p=defaultProject(),currentId=null,savedSnapshot=null,cleanRevision=0,revision=0,libraryGeneration=0,activeSection='object';
 const projectStatus=s=>$('project-status').textContent=s;
@@ -28,6 +30,9 @@ function render(){
   thumb.hidden=!src;if(src&&thumb.getAttribute('src')!==src)thumb.src=src;else if(!src)thumb.removeAttribute('src');
  }
  fitPreview();identity();
+ const share=shareDetails(p);$('share-title').textContent=share.title;$('share-description').textContent=share.description||'Eckdaten ergänzen, um eine Linkvorschau zu erstellen.';
+ $('share-image').hidden=!p.photos.cover;if(p.photos.cover)$('share-image').src=p.photos.cover;else $('share-image').removeAttribute('src');
+ $('share-url').textContent=publicPageURL(p.fields.url)||'Öffentliche URL noch nicht angegeben';
 }
 function sync(){
  for(const [key,node] of controls)node.value=p.fields[key];
@@ -170,7 +175,19 @@ function validateExport(){
  return true;
 }
 $('print').onclick=async()=>{try{if(!validateExport())return;const summary=$('preview').querySelector('.summary');const hidden=summary.hidden;summary.hidden=false;try{await Promise.all([...summary.querySelectorAll('img')].map(img=>img.decode().catch(()=>{})));if(summary.scrollHeight>1123+2){if(!confirm('Die Zusammenfassung könnte länger als eine A4-Seite sein. Trotzdem drucken?'))return;}window.print();}finally{summary.hidden=hidden;}}catch(e){status(e.message);}};
-$('download').onclick=async()=>{try{if(!validateExport())return;const response=await fetch('./expose.css');if(!response.ok)throw new Error('Design konnte nicht geladen werden.');downloadFile(buildStandalone(normalizeProject(p),await response.text()),'expose.html','text/html;charset=utf-8');status('HTML heruntergeladen. Lade die Datei auf deinen Webspace hoch.');}catch(e){status(e.message);}};
+$('download').onclick=async()=>{
+ const button=$('download');button.disabled=true;
+ try{
+  if(!validateExport())return;
+  const url=publicPageURL(p.fields.url);
+  if(!url&&!confirm('Ohne öffentliche URL kann das Vorschaubild nicht zuverlässig in Messengern angezeigt werden. Trotzdem exportieren?'))return;
+  const snapshot=normalizeProject(p),response=await fetch('./expose.css');
+  if(!response.ok)throw new Error('Design konnte nicht geladen werden.');
+  const files=await buildWebsiteFiles(snapshot,await response.text());
+  downloadFile(createZip(files),'expose-website.zip','application/zip');
+  status('Website-ZIP heruntergeladen. Entpacke alle Dateien zusammen auf deinem Webspace; die URL im Kontaktbereich muss der tatsächlichen öffentlichen Adresse entsprechen.');
+ }catch(e){status(e.message);}finally{button.disabled=false;}
+};
 try{const transfer=sessionStorage.getItem('malaber-floor-plan-v1');if(transfer){const data=JSON.parse(transfer);p=normalizeProject({...p,...data});sessionStorage.removeItem('malaber-floor-plan-v1');changed();status('3D-Modell vom Wohnungsplaner übernommen.');}}catch(e){status('Modell konnte nicht übernommen werden: '+e.message);}
 sync();
 // Show starter examples on first visit, without replacing an in-progress project.
