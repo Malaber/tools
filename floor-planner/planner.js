@@ -4,7 +4,7 @@ let model={version:1,items:[]};
 const presets={room:[4,3,0,'#d7c6a9'],wall:[4,.15,2.5,'#f3eee6'],door:[.9,.15,0,'#a48b69'],window:[1.2,.15,1,'#a7cdd5'],bed:[2,1.6,.55,'#c4b8ac'],sofa:[2.2,.9,.8,'#aaa59a'],table:[1.4,.8,.75,'#ad8f65'],cabinet:[1,.6,1.8,'#b6b0a7'],custom:[1,1,.6,'#b7b2a7']};
 const names={room:'Raum',wall:'Wand',door:'Türöffnung',window:'Fenster',bed:'Bett',sofa:'Sofa',table:'Tisch',cabinet:'Schrank',custom:'Möbel'};
 const status=s=>$('status').textContent=s;
-function draw(){ $('view').innerHTML=renderModel(model,+$('angle').value,$('mode').value,$('walls').value,+$('elevation').value); }
+function draw(){ $('view').innerHTML=renderModel(model,+$('angle').value,$('mode').value,$('walls').value,+$('elevation').value); $('view').classList.toggle('editable-plan',$('mode').value==='2d'); }
 function refresh(){
   $('objects').replaceChildren();
   model.items.forEach((o,i)=>{
@@ -23,6 +23,48 @@ $('add').onclick=()=>{if(model.items.length>=200){status('Maximal 200 Objekte.')
 $('sample').onclick=()=>{if(!model.items.length||confirm('Aktuelles Modell durch Beispiel ersetzen?')){model=exampleModel();refresh();}};
 $('clear').onclick=()=>{if(confirm('Alle Objekte entfernen?')){model={version:1,items:[]};refresh();}};
 for(const id of ['angle','mode','walls','elevation'])$(id).addEventListener('input',draw);
+// Drag individual objects in the top-down plan. Keep the original SVG scale until
+// release, otherwise auto-fit would change coordinates during a drag.
+let drag=null;
+function svgPoint(svg,event){return new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());}
+$('view').addEventListener('pointerdown',e=>{
+ if($('mode').value!=='2d'||e.button!==0)return;
+ const target=e.target.closest('[data-object]'),svg=$('view').querySelector('svg');
+ if(!target||!svg?.dataset.scale)return;
+ const index=Number(target.dataset.object);
+ if(!model.items[index])return;
+ e.preventDefault();
+ drag={id:e.pointerId,index,svg,scale:Number(svg.dataset.scale),start:svgPoint(svg,e),dx:0,dy:0};
+ $('view').setPointerCapture(e.pointerId);
+});
+$('view').addEventListener('pointermove',e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ const p=svgPoint(drag.svg,e);drag.dx=p.x-drag.start.x;drag.dy=p.y-drag.start.y;
+ for(const el of drag.svg.querySelectorAll('[data-object="'+drag.index+'"]'))el.setAttribute('transform','translate('+drag.dx+' '+drag.dy+')');
+});
+function finishDrag(e,commit){
+ if(!drag||drag.id!==e.pointerId)return;
+ const d=drag;drag=null;
+ if(commit){
+  const o=model.items[d.index],snap=v=>Math.max(-50,Math.min(50,Math.round(v*20)/20));
+  o.x=snap(o.x+d.dx/d.scale);o.y=snap(o.y+d.dy/d.scale);
+ }
+ refresh();
+}
+$('view').addEventListener('pointerup',e=>finishDrag(e,true));
+$('view').addEventListener('pointercancel',e=>finishDrag(e,false));
+$('png').onclick=async()=>{
+ try{
+  const svg=renderModel(model,+$('angle').value,'3d',$('walls').value,+$('elevation').value).replace('viewBox="0 0 800 520"','width="1600" height="1040" viewBox="0 0 800 520"');
+  const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  try{
+   const img=new Image();img.src=url;await img.decode();
+   const c=document.createElement('canvas');c.width=1600;c.height=1040;c.getContext('2d').drawImage(img,0,0,1600,1040);
+   const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(!blob)throw new Error('PNG-Export fehlgeschlagen.');
+   downloadFile(blob,'floor-plan.png','image/png');
+  }finally{URL.revokeObjectURL(url);}
+ }catch(e){status(e.message);}
+};
 $('save').onclick=()=>downloadFile(JSON.stringify(model,null,2),'floor-plan.json','application/json');
 $('svg').onclick=()=>downloadFile(renderModel(model,+$('angle').value,'3d',$('walls').value,+$('elevation').value),'floor-plan.svg','image/svg+xml');
 $('load').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>500000)throw new Error('Datei zu groß.');model=normalizeModel(JSON.parse(await file.text()));refresh();status('Projekt geöffnet.');}catch(err){status(err.message);}finally{e.target.value='';}};

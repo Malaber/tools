@@ -20,17 +20,18 @@ export function renderModel(input, angle = 45, mode = '3d', walls = 'cutaway', e
   const se=Math.sin(el), ce=Math.cos(el);
   const project=(x,y,z)=>mode==='2d'?[x,y,0]:[x*ca-y*sa,(x*sa+y*ca)*se-z*ce,(x*sa+y*ca)*ce+z*se];
   const shade=(hex,k)=>'#'+[1,3,5].map(i=>Math.round(Math.min(255,parseInt(hex.slice(i,i+2),16)*k)).toString(16).padStart(2,'0')).join('');
-  const faces=[], labels=[];
+  const faces=[], labels=[]; let objectIndex=-1;
   function box(x,y,z,w,d,h,color,kind) {
     const p=[[x,y,z],[x+w,y,z],[x+w,y+d,z],[x,y+d,z],[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]].map(v=>project(...v));
-    const add=(ids,k)=>{const a=ids.map(i=>p[i]);faces.push({p:a,depth:a.reduce((s,v)=>s+v[2],0)/a.length,color:shade(color,k),kind});};
+    const add=(ids,k)=>{const a=ids.map(i=>p[i]);faces.push({p:a,depth:a.reduce((s,v)=>s+v[2],0)/a.length,color:shade(color,k),kind,index:objectIndex});};
     add([4,5,6,7],1);
     if(mode!=='2d'){
       if(sa<0)add([0,1,5,4],.82);else add([3,2,6,7],.82);
       if(ca<0)add([0,3,7,4],.91);else add([1,2,6,5],.91);
     }
   }
-  for(const o of items){
+  for(const [index,o] of items.entries()){
+    objectIndex=index;
     const {x,y,w,d,h,color,kind}=o;
     if(kind==='room'){
       box(x,y,-.12,w,d,.12,color,'room');
@@ -53,9 +54,9 @@ export function renderModel(input, angle = 45, mode = '3d', walls = 'cutaway', e
   const xy=p=>[(p[0]-(minX+maxX)/2)*scale+400,(p[1]-(minY+maxY)/2)*scale+260];
   // Floor slabs always precede raised objects; painter ordering is an approximation.
   faces.sort((a,b)=>(a.kind==='room'?0:1)-(b.kind==='room'?0:1)||a.depth-b.depth);
-  const polygons=faces.map(f=>'<polygon points="'+f.p.map(p=>xy(p).map(v=>v.toFixed(2)).join(',')).join(' ')+'" fill="'+f.color+'" stroke="#514b43" stroke-opacity=".35" stroke-width=".65" stroke-linejoin="round"/>').join('');
-  const texts=labels.map(l=>{const [x,y]=xy(l.p);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#302d28" stroke="#fff" stroke-width="2" paint-order="stroke">'+esc(l.label)+'</text>';}).join('');
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" role="img" aria-label="'+(mode==='2d'?'Floor plan':'3D floor plan illustration')+'"><rect width="800" height="520" fill="#f5f3ef"/>'+polygons+texts+'</svg>';
+  const polygons=faces.map(f=>'<polygon data-object="'+f.index+'" points="'+f.p.map(p=>xy(p).map(v=>v.toFixed(2)).join(',')).join(' ')+'" fill="'+f.color+'" stroke="#514b43" stroke-opacity=".35" stroke-width=".65" stroke-linejoin="round"/>').join('');
+  const texts=labels.map(l=>{const [x,y]=xy(l.p);return '<text x="'+x+'" y="'+y+'" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#302d28" stroke="#fff" stroke-width="2" paint-order="stroke" pointer-events="none">'+esc(l.label)+'</text>';}).join('');
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" data-scale="'+scale+'" role="img" aria-label="'+(mode==='2d'?'Floor plan':'3D floor plan illustration')+'"><rect width="800" height="520" fill="#f5f3ef"/>'+polygons+texts+'</svg>';
 }
 export function downloadFile(content, name, type) {
   const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));

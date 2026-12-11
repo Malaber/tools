@@ -7,6 +7,8 @@ test('model validation and safe SVG projection',()=>{
  assert.equal(normalizeModel(m).items.length,m.items.length);
  assert.notEqual(renderModel(m,45),renderModel(m,90));
  assert.match(renderModel(m,45,'2d'),/Living/);
+ assert.match(renderModel(m,45,'2d'),/data-scale="[0-9.]+"/);
+ assert.match(renderModel(m,45,'2d'),/data-object="0"/);
  m.items[0].label='<script>alert(1)</script>';
  assert.doesNotMatch(renderModel(m,45,'2d'),/<script>/);
  m.items[0].w=Infinity;assert.throws(()=>normalizeModel(m));
