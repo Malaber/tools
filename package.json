@@ -2,10 +2,14 @@
   "name": "malaber-tools",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test",
-    "start": "npm run build && node scripts/serve.mjs"
+    "start": "npm run build && node scripts/serve.mjs",
+    "fetch:example-photos": "node scripts/fetch-example-photos.mjs",
+    "prebuild": "npm run fetch:example-photos"
   }
 }
