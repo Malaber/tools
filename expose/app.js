@@ -3,9 +3,9 @@ import {normalizeModel,downloadFile} from '../floor-planner/model.js';
 import {serializeProject,parseProject,extractDesign,applyDesign,readPresets,writePresets,saveProject,listProjects,loadProject,deleteProject,MAX_PROJECT_FILE} from './storage.js';
 import {examples,loadExample} from './examples.js';
 const $=id=>document.getElementById(id);
-let p=defaultProject(),currentId=null,savedSnapshot=null,revision=0,libraryGeneration=0,activeSection='object';
+let p=defaultProject(),currentId=null,savedSnapshot=null,cleanRevision=0,revision=0,libraryGeneration=0,activeSection='object';
 const projectStatus=s=>$('project-status').textContent=s;
-const controls=new Map(), photoInputs=new Map(), photoStatus=new Map();
+const controls=new Map(), photoInputs=new Map(), photoStatus=new Map(), photoThumbs=new Map();
 const options={theme:Object.entries(themes).map(([k,t])=>[k,t.name]),qrColor:[['#222222','Schwarz'],['#383838','Anthrazit'],['#18364b','Marineblau'],['#294936','Dunkelgrün']],qrStyle:[['framed','Akzentrahmen'],['plain','Klassisch'],['rounded','Sanft gerundete Module']]};
 const status=s=>$('status').textContent=s;
 function fitPreview(){
@@ -14,7 +14,7 @@ function fitPreview(){
 }
 function identity(){
  $('project-title').textContent=p.fields.title.trim()||'Unbenanntes Exposé';
- $('dirty-status').textContent=savedSnapshot===revision?'Lokal gespeichert':currentId?'Ungespeicherte Änderungen':'Noch nicht lokal gespeichert';
+ $('dirty-status').textContent=currentId&&savedSnapshot===revision?'Lokal gespeichert':revision!==cleanRevision?'Ungespeicherte Änderungen':'Noch nicht lokal gespeichert';
 }
 function changed(){revision++;identity();}
 function render(){
@@ -23,7 +23,10 @@ function render(){
  $('preview').querySelector('.summary').hidden=online;
  if(online)attachViewer($('preview'),p);
  $('model-status').textContent=p.model?p.model.items.length+' Objekte im Modell.':'Kein Modell geladen.';
- for(const [key,node] of photoStatus)node.textContent=p.photos[key]?'Bild geladen':'Kein Bild';
+ for(const [key,node] of photoStatus){
+  node.textContent=p.photos[key]?'Bild geladen':'Kein Bild';const thumb=photoThumbs.get(key),src=p.photos[key];
+  thumb.hidden=!src;if(src&&thumb.getAttribute('src')!==src)thumb.src=src;else if(!src)thumb.removeAttribute('src');
+ }
  fitPreview();identity();
 }
 function sync(){
@@ -52,7 +55,7 @@ async function loadPhoto(file){
  try{const c=document.createElement('canvas'),s=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));c.width=Math.max(1,Math.round(bitmap.width*s));c.height=Math.max(1,Math.round(bitmap.height*s));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(bitmap,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.9);}finally{bitmap.close();}
 }
 for(const [key,title] of photoSlots){
- const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),note=document.createElement('small'),remove=document.createElement('button');row.className='photo-row';label.textContent=title;input.type='file';input.accept='image/jpeg,image/png,image/webp';label.append(input);remove.type='button';remove.textContent='Entfernen';row.append(label,note,document.createElement('br'),remove);$('photos').append(row);photoInputs.set(key,input);photoStatus.set(key,note);
+ const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),note=document.createElement('small'),remove=document.createElement('button'),thumb=document.createElement('img');row.className='photo-row';label.textContent=title;input.type='file';input.accept='image/jpeg,image/png,image/webp';label.append(input);remove.type='button';remove.textContent='Entfernen';thumb.className='photo-thumb';thumb.alt=title;thumb.hidden=true;row.append(thumb,label,note,remove);$('photos').append(row);photoInputs.set(key,input);photoStatus.set(key,note);photoThumbs.set(key,thumb);
  let generation=0;
  input.onchange=async()=>{const token=++generation,project=p;try{const file=input.files[0];if(!file)return;const data=await loadPhoto(file);if(token!==generation||project!==p)return;p.photos[key]=data;changed();render();status('Bild geladen.');}catch(e){status(e.message);}finally{if(token===generation)input.value='';}};
  remove.onclick=()=>{generation++;delete p.photos[key];input.value='';changed();render();};
@@ -65,16 +68,16 @@ if(typeof ResizeObserver==='function')new ResizeObserver(fitPreview).observe($('
 $('model-file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>500000)throw new Error('Modell zu groß.');const project=p,model=normalizeModel(JSON.parse(await f.text()));if(project!==p)return;p.model=model;changed();render();status('Modell geladen.');}catch(err){status(err.message);}finally{e.target.value='';}};
 $('remove-model').onclick=()=>{p.model=null;changed();render();};
 $('save').onclick=()=>{try{downloadFile(serializeProject(p),'expose-project.json','application/json');projectStatus('Vollständiges Projekt als JSON exportiert.');}catch(e){projectStatus(e.message);}};
-function canReplace(){return savedSnapshot===revision||(!currentId&&revision===0)||confirm('Ungespeicherte Änderungen verwerfen? Du kannst das Projekt vorher lokal speichern oder als JSON exportieren.');}
+function canReplace(){return savedSnapshot===revision||cleanRevision===revision||confirm('Ungespeicherte Änderungen verwerfen? Du kannst das Projekt vorher lokal speichern oder als JSON exportieren.');}
 function replaceProject(project,id=null,saved=false){
- p=normalizeProject(project);currentId=id;revision++;savedSnapshot=saved?revision:null;sync();
+ p=normalizeProject(project);currentId=id;revision++;savedSnapshot=saved?revision:null;cleanRevision=saved?revision:-1;sync();
 }
 $('load').onchange=async e=>{try{
  const file=e.target.files[0];if(!file)return;if(file.size>MAX_PROJECT_FILE)throw new Error('Projektdatei zu groß.');
  const next=parseProject(await file.text());if(!canReplace())return;
  replaceProject(next);projectStatus('Projekt vollständig importiert. Lokal speichern, um es in die Bibliothek aufzunehmen.');
  }catch(err){projectStatus(err.message);}finally{e.target.value='';}};
-$('new-project').onclick=()=>{if(canReplace()){replaceProject(defaultProject());savedSnapshot=revision;identity();projectStatus('Neues Projekt erstellt.');}};
+$('new-project').onclick=()=>{if(canReplace()){replaceProject(defaultProject());cleanRevision=revision;identity();projectStatus('Neues Projekt erstellt.');}};
 function selectSection(id){
  activeSection=id;
  for(const el of $('editor').querySelectorAll('[data-section]'))el.hidden=el.dataset.section!==id;
@@ -101,17 +104,18 @@ async function refreshLibrary(){
    const buttons=document.createElement('div');buttons.className='buttons';
    buttons.append(action('Öffnen',async()=>{try{const project=await loadProject(item.id);if(!canReplace())return;replaceProject(project,item.id,true);projectStatus('Projekt geöffnet.');toggleLibrary(false);}catch(e){projectStatus(e.message);}},true),
    action('Duplizieren',async()=>{try{const project=await loadProject(item.id);project.fields.title=(project.fields.title+' – Kopie').slice(0,100);await saveProject(crypto.randomUUID(),project);await refreshLibrary();projectStatus('Projekt dupliziert.');}catch(e){projectStatus(e.message);}}),
-   action('Löschen',async()=>{if(!confirm('Dieses gespeicherte Projekt löschen?'))return;try{await deleteProject(item.id);if(currentId===item.id){currentId=null;savedSnapshot=null;identity();}await refreshLibrary();projectStatus('Projekt gelöscht.');}catch(e){projectStatus(e.message);}}));
+   action('Löschen',async()=>{if(!confirm('Dieses gespeicherte Projekt löschen?'))return;try{await deleteProject(item.id);if(currentId===item.id){currentId=null;savedSnapshot=null;cleanRevision=-1;identity();}await refreshLibrary();projectStatus('Projekt gelöscht.');}catch(e){projectStatus(e.message);}}));
    node.append(buttons);root.append(node);
   }
  }catch(e){if(generation!==libraryGeneration)return;root.textContent='Lokale Projektbibliothek nicht verfügbar. JSON-Import und -Export funktionieren weiterhin.';projectStatus(e.message);}
 }
 $('save-local').onclick=async()=>{
  const b=$('save-local');b.disabled=true;
- const id=currentId||crypto.randomUUID(),project=p,rev=revision;
+ const project=p,rev=revision;
  try{
+  const id=currentId||crypto.randomUUID();
   await saveProject(id,project);
-  if(p===project){currentId=id;savedSnapshot=rev;identity();}
+  if(p===project){currentId=id;savedSnapshot=rev;cleanRevision=rev;identity();}
   projectStatus('Projekt lokal gespeichert. JSON-Export als zusätzliche Sicherung empfohlen.');
   if(!$('library').hidden)await refreshLibrary();
  }catch(e){projectStatus('Lokales Speichern fehlgeschlagen. Bitte als JSON sichern. '+e.message);}
@@ -171,3 +175,4 @@ try{const transfer=sessionStorage.getItem('malaber-floor-plan-v1');if(transfer){
 sync();
 // Show starter examples on first visit, without replacing an in-progress project.
 if(revision===0)toggleLibrary(true);
+window.addEventListener('beforeunload',event=>{if(revision!==cleanRevision){event.preventDefault();event.returnValue='';}});
