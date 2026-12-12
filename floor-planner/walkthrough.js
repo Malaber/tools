@@ -1,5 +1,5 @@
 import {footprint} from './geometry.js';
-import {drawWalkthrough} from './scene.js?v=bathroom';
+import {drawWalkthrough, walkFloorPoint} from './scene.js?v=walkthrough';
 
 export function isFitting(item) {
   return item.fixed ?? (item.asset?.startsWith('kitchen') || ['bathroomSink','toilet','bathWallToilet','bathCeramicBasin','bathShowerMixer','bathTowelRail'].includes(item.asset));
@@ -55,6 +55,15 @@ export function walkableArea(model) {
   function clear(x,y) {
     return floors.some(floor=>contains(floor,x,y)) && !obstacles.some(block=>isNear(block,x,y));
   }
+  function canReach(fromX, fromY, x, y) {
+    if (!clear(x, y)) return false;
+    const dx = x-fromX, dy = y-fromY;
+    const steps = Math.ceil(Math.hypot(dx, dy)/.06);
+    for (let i=1; i<steps; i++) {
+      if (!clear(fromX+dx*i/steps, fromY+dy*i/steps)) return false;
+    }
+    return true;
+  }
   function start() {
     const route=model.tour;
     if (route?.length && clear(...route[0])) {
@@ -75,7 +84,7 @@ export function walkableArea(model) {
     }
     return null;
   }
-  return {clear,start};
+  return {clear,canReach,start};
 }
 
 export function walkthroughMarkup() {
@@ -91,7 +100,7 @@ export function walkthroughMarkup() {
       <button data-move="back" type="button" aria-label="Rückwärts gehen">↓</button>
       <button data-move="right" type="button" aria-label="Nach rechts gehen">→</button>
     </div>
-    <p class="walk-help">Zum Umsehen ziehen. Zum Gehen WASD oder die Richtungstasten unter der Ansicht nutzen.</p>
+    <p class="walk-help">Zum Gehen auf den Boden tippen oder WASD und die Richtungstasten nutzen. Zum Umsehen ziehen.</p>
     <p class="walk-status" data-walk-status role="status"></p>
   </div>`;
 }
@@ -105,7 +114,7 @@ export function attachWalkthrough(root, view) {
   const win=doc.defaultView;
   const held=new Set();
   const keys={w:'forward',a:'left',s:'back',d:'right',arrowup:'forward',arrowdown:'back',arrowleft:'turn-left',arrowright:'turn-right'};
-  let source,model,area,camera,route,drag,frame,last=0,active=false;
+  let source,model,area,camera,route,destination,drag,frame,last=0,active=false;
   const status=text=>{message.textContent=text;};
   function expand(value) {
     root.classList.toggle('walk-expanded',value);
@@ -121,8 +130,9 @@ export function attachWalkthrough(root, view) {
     status('');
     return true;
   }
-  function stopTour() {
+  function stopAutomaticMovement() {
     route=null;
+    destination=null;
     tourButton.textContent='Tour starten';
     tourButton.setAttribute('aria-pressed','false');
   }
@@ -149,14 +159,21 @@ export function attachWalkthrough(root, view) {
       camera.yaw+=Math.atan2(Math.sin(yaw-camera.yaw),Math.cos(yaw-camera.yaw))*Math.min(1,seconds*6);
       if(distance<=.9*seconds) {
         if(area.clear(x,y)) {camera.x=x;camera.y=y;}
-        if(++route.index>=model.tour.length) stopTour();
+        if(++route.index>=model.tour.length) stopAutomaticMovement();
       } else {
         const scale=.9*seconds/distance;
         if(!step(vx*scale,vy*scale)) {
-          stopTour();
+          stopAutomaticMovement();
           return 'Hier kannst du den Rundgang manuell fortsetzen.';
         }
       }
+      return '';
+    }
+    if (destination) {
+      const dx = destination[0]-camera.x, dy = destination[1]-camera.y;
+      const distance = Math.hypot(dx, dy);
+      const fraction = Math.min(1, 3.2*seconds/distance);
+      if (!step(dx*fraction, dy*fraction) || fraction === 1) destination=null;
       return '';
     }
     const turn=Number(held.has('turn-right'))-Number(held.has('turn-left'));
@@ -174,15 +191,15 @@ export function attachWalkthrough(root, view) {
   function update(now) {
     frame=0;
     if(!active||!camera) return;
-    if(!view.isConnected) {held.clear();stopTour();return;}
+    if(!view.isConnected) {held.clear();stopAutomaticMovement();return;}
     const seconds=Math.min(.10,(now-last)/1000);
     last=now;
     const note=travel(seconds);
     if(render()&&note) status(note);
-    if(route||held.size) frame=win.requestAnimationFrame(update);
+    if(route||destination||held.size) frame=win.requestAnimationFrame(update);
   }
   function reset() {
-    stopTour();
+    stopAutomaticMovement();
     camera=area.start();
     render();
   }
@@ -215,9 +232,10 @@ export function attachWalkthrough(root, view) {
     observer.observe(view);
   }
   tourButton.addEventListener('click',()=>{
-    if(route) {stopTour();return;}
+    if(route) {stopAutomaticMovement();return;}
     if(!model.tour||!area.clear(...model.tour[0])) {status('Der Startpunkt der Tour ist blockiert.');return;}
     held.clear();
+    destination=null;
     camera=area.start();
     route={index:1};
     tourButton.textContent='Tour anhalten';
@@ -226,9 +244,11 @@ export function attachWalkthrough(root, view) {
   });
   for(const button of panel.querySelectorAll('[data-move]')) {
     const direction=button.dataset.move;
+    button.addEventListener('contextmenu',event=>event.preventDefault());
     button.addEventListener('pointerdown',event=>{
       if(!camera||event.button!==0) return;
-      stopTour();
+      if(event.pointerType==='touch') event.preventDefault();
+      stopAutomaticMovement();
       button.setPointerCapture(event.pointerId);
       held.add(direction);
       travel(.09);
@@ -240,7 +260,7 @@ export function attachWalkthrough(root, view) {
     }
     button.addEventListener('click',event=>{
       if(event.detail===0&&camera) {
-        stopTour();
+        stopAutomaticMovement();
         held.add(direction);
         travel(.15);
         held.delete(direction);
@@ -252,28 +272,64 @@ export function attachWalkthrough(root, view) {
     const action=keys[event.key.toLowerCase()];
     if(!active||!camera||!action||event.ctrlKey||event.metaKey||event.altKey) return;
     event.preventDefault();
-    stopTour();
+    stopAutomaticMovement();
     held.add(action);
     pulse();
   });
   view.addEventListener('keyup',event=>held.delete(keys[event.key.toLowerCase()]));
   view.addEventListener('blur',()=>held.clear());
+  function moveToPoint(clientX, clientY) {
+    const canvas = view.querySelector('canvas');
+    if (canvas?.parentElement !== view || !canvas.width || !canvas.height) return;
+    const bounds = canvas.getBoundingClientRect();
+    const aspect = canvas.width/canvas.height;
+    // The expanded view uses object-fit: contain and may add letterboxing.
+    const contained = root.classList.contains('walk-expanded');
+    const width = contained ? Math.min(bounds.width, bounds.height*aspect) : bounds.width;
+    const height = contained ? Math.min(bounds.height, bounds.width/aspect) : bounds.height;
+    if (!width || !height) return;
+    const u = (clientX-bounds.left-(bounds.width-width)/2)/width;
+    const v = (clientY-bounds.top-(bounds.height-height)/2)/height;
+    if (u<0 || u>1 || v<0 || v>1) return;
+    const point = walkFloorPoint(camera,u,v,aspect);
+    if (!point || !area.canReach(camera.x,camera.y,...point)) {
+      status('Tippe auf einen erreichbaren Punkt am Boden.');
+      return;
+    }
+    if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      [camera.x,camera.y]=point;
+      render();
+    } else if (Math.hypot(point[0]-camera.x,point[1]-camera.y)>.01) {
+      destination=point;
+      pulse();
+    }
+  }
   view.addEventListener('pointerdown',event=>{
-    if(!active||!camera||event.button!==0) return;
-    stopTour();
-    view.focus({preventScroll:true});
+    if(!active||!camera||event.button!==0||drag) return;
+    stopAutomaticMovement();
+    if(event.pointerType==='touch') event.preventDefault();
+    else view.focus({preventScroll:true});
     view.setPointerCapture(event.pointerId);
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,looking:false};
   });
   view.addEventListener('pointermove',event=>{
     if(!drag||drag.id!==event.pointerId) return;
-    camera.yaw+=(event.clientX-drag.x)*.006;
-    camera.pitch=Math.max(-1.3,Math.min(1.3,camera.pitch-(event.clientY-drag.y)*.006));
+    const dx=event.clientX-drag.x, dy=event.clientY-drag.y;
+    if(!drag.looking&&Math.hypot(dx,dy)<6) return;
+    drag.looking=true;
+    camera.yaw+=dx*.006;
+    camera.pitch=Math.max(-1.3,Math.min(1.3,camera.pitch-dy*.006));
     drag.x=event.clientX;
     drag.y=event.clientY;
     pulse();
   });
-  for(const type of ['pointerup','pointercancel','lostpointercapture']) {
+  view.addEventListener('pointerup',event=>{
+    if(drag?.id!==event.pointerId) return;
+    const tapped=!drag.looking&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6;
+    drag=null;
+    if(tapped) moveToPoint(event.clientX,event.clientY);
+  });
+  for(const type of ['pointercancel','lostpointercapture']) {
     view.addEventListener(type,event=>{if(drag?.id===event.pointerId)drag=null;});
   }
   return {
@@ -281,10 +337,10 @@ export function attachWalkthrough(root, view) {
       panel.hidden=false;
       view.classList.add('walking-view');
       view.tabIndex=0;
-      view.setAttribute('aria-label','Rundgang. WASD zum Gehen, ziehen zum Umsehen.');
+      view.setAttribute('aria-label','Rundgang. Auf den Boden tippen oder WASD zum Gehen. Zum Umsehen ziehen.');
       if(!active||source!==next) {
         active=true;
-        stopTour();
+        stopAutomaticMovement();
         setModel(next);
       }
     },
@@ -293,7 +349,7 @@ export function attachWalkthrough(root, view) {
       active=false;
       drag=null;
       held.clear();
-      stopTour();
+      stopAutomaticMovement();
       expand(false);
       if(frame)win.cancelAnimationFrame(frame);
       frame=0;

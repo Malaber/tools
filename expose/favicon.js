@@ -1,0 +1,1 @@
+export const houseFavicon='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#383838"/><path d="M12 30 32 13l20 17M17 28v21h30V28" fill="none" stroke="#efc326" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 49V35h10v14" fill="#efc326"/></svg>';

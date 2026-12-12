@@ -1,7 +1,7 @@
 import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js?v=bathroom';
-import {drawPlan,sceneImage} from './scene.js?v=bathroom';
+import {drawPlan,sceneImage} from './scene.js?v=walkthrough';
 import {furnitureData} from './furniture-data.js?v=bathroom';
-import {attachWalkthrough, isFitting, walkthroughMarkup, walkthroughModel} from './walkthrough.js';
+import {attachWalkthrough, isFitting, walkthroughMarkup, walkthroughModel} from './walkthrough.js?v=walkthrough';
 
 const $=id=>document.getElementById(id);
 const objects=$('objects');

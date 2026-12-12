@@ -5,7 +5,7 @@ import {normalizeModel, renderModel} from './model.js?v=bathroom';
 import {bathroomMesh} from './bathroom.js';
 
 export function buildScene(model, walls, catalog, walking=false) {
-  const opaque = [], transparent = [], ceiling = [];
+  const opaque = [], transparent = [], ceiling = [], indoorCasters = [];
   let solids=opaque;
   const surfaces = ['plain', 'oak', 'tile-light', 'tile-dark', 'deck', 'plaster', 'wall-tile', 'wall-tile-low', 'wood-worktop', 'wood-backsplash', 'tile-bath'];
   const colors = new Map();
@@ -19,7 +19,9 @@ export function buildScene(model, walls, catalog, walking=false) {
     const nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
     const length = Math.hypot(nx, ny, nz);
     if (length < 1e-10) return;
-    const side = alpha < 1 ? 1 : .73 + .27 * Math.max(0, (.29*nx-.50*ny+.82*nz) / length);
+    const direct = Math.max(0, (.29*nx-.50*ny+.82*nz) / length);
+    const wallFinish = surface >= 5 && surface <= 7;
+    const side = alpha < 1 || surface === 11 ? 1 : walking && wallFinish ? .85 + .09 * direct : .73 + .27 * direct;
     const rgb = colorRGB(color).map(value => value * side);
     const vertices = [a, b, c].flatMap(p => [...p, ...rgb, alpha, surface]);
     if (alpha === 1) solids.push(...vertices);
@@ -58,7 +60,8 @@ export function buildScene(model, walls, catalog, walking=false) {
     if (w>0 && d>0) prism([[x,y],[x+w,y],[x+w,y+d],[x,y+d]],z,h,color,surface);
   }
   function wallPrism(o,z,height) {
-    const surface=Math.max(0,surfaces.indexOf(o.material));
+    const material=Math.max(0,surfaces.indexOf(o.material));
+    const surface=walking&&material===0?5:material;
     const finish=(nx,ny)=>{
       const side=Math.abs(nx)>Math.abs(ny)?(nx>0?'east':'west'):(ny>0?'south':'north');
       return !o.finishSide||o.finishSide==='all'||o.finishSide===side?surface:5;
@@ -257,18 +260,41 @@ export function buildScene(model, walls, catalog, walking=false) {
       if(o.kind==='railing'&&walls==='none') continue;
       aperture(o,o.kind);
     } else {
+      const start = opaque.length / 8;
       const id=o.asset;
       if(id&&Object.hasOwn(catalog,id)) mesh(o,id);
       else prism(footprint(o),o.z??0,o.h,o.color,surface);
+      const count = opaque.length / 8 - start;
+      if (walking && count > 0) indoorCasters.push([start, count]);
     }
   }
   if(walking) {
     solids=ceiling;
-    for(const o of model.items) {
-      if(o.kind==='room'&&o.material!=='deck') prism(footprint(o),model.ceilingHeight??2.5,.05,'#f2eee6');
+    for (const room of model.items) {
+      if (room.kind !== 'room' || room.material === 'deck') continue;
+      const outline = footprint(room);
+      const points = outline.map(([x, y]) => [x, y, model.ceilingHeight ?? 2.5]);
+      for (const [a, b, c] of triangulate(outline)) {
+        triangle(points[c], points[b], points[a], '#f4f2ee', 11);
+      }
     }
   }
-  return {opaque:new Float32Array(opaque),transparent,ceiling:new Float32Array(ceiling)};
+  return {opaque:new Float32Array(opaque),transparent,ceiling:new Float32Array(ceiling),indoorCasters};
+}
+
+function walkCamera(camera) {
+  const {x, y, yaw, pitch} = camera;
+  const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  return {eye:[x,y,1.65], right:[-s,c,0], up:[-c*sp,-s*sp,cp], back:[-c*cp,-s*cp,-sp], focal:1/Math.tan(Math.PI/6)};
+}
+
+export function walkFloorPoint(camera, u, v, aspect) {
+  const {eye, right, up, back, focal} = walkCamera(camera);
+  const horizontal = (2*u-1)*aspect/focal, vertical = (1-2*v)/focal;
+  const ray = back.map((value, i) => -value + horizontal*right[i] + vertical*up[i]);
+  if (ray[2] >= -0.00001) return null;
+  const distance = -eye[2]/ray[2];
+  return [eye[0]+ray[0]*distance, eye[1]+ray[1]*distance];
 }
 
 export function createScenePainter(document, catalog) {
@@ -319,6 +345,8 @@ export function createScenePainter(document, catalog) {
     #endif
     uniform sampler2D shadowMap;
     uniform float shadowTexel;
+    uniform float shadowDepthPerMetre;
+    uniform float roomHeight;
     varying vec3 lightPosition;
     varying vec3 world;
     varying vec4 color;
@@ -328,7 +356,7 @@ export function createScenePainter(document, catalog) {
       vec2 f=abs(fract(q+0.5)-0.5);
       return smoothstep(edge,edge+0.014,min(f.x,f.y));
     }
-    float shade() {
+    float shade(bool contactOnly) {
       if(shadowTexel==0.0) return 0.0;
       vec2 slope=vec2(0.0);
       float bias=0.005;
@@ -350,7 +378,9 @@ export function createScenePainter(document, catalog) {
           vec2 encodedDepth=texture2D(shadowMap,samplePosition).rg;
           float depth=encodedDepth.r+encodedDepth.g/255.0;
           float receiverDepth=lightPosition.z+dot(samplePosition-lightPosition.xy,slope);
-          amount+=step(depth+bias,receiverDepth);
+          float separation=receiverDepth-depth;
+          float weight=contactOnly?1.0-smoothstep(0.24,0.74,separation/shadowDepthPerMetre):1.0;
+          amount+=step(bias,separation)*weight;
         }
       }
       return amount/9.0;
@@ -376,21 +406,25 @@ export function createScenePainter(document, catalog) {
       } else if(finish>5.5 && finish<7.5 && (finish<6.5||world.z<1.18)) {
         vec2 uv=vec2(world.x+world.y,world.z);
         tone=0.85+0.15*joint(uv/vec2(0.60,0.30),0.011);
-      } else if(finish>9.5) {
+      } else if(finish>9.5 && finish<10.5) {
         vec2 q=xy/0.60;
         float tile=joint(q,0.003);
         tone=(1.11-0.11*tile)*(0.94+0.08*hash(floor(q)));
         tone+=0.012*hash(floor(xy*150.0));
-      } else if(finish>7.5) {
+      } else if(finish>7.5 && finish<9.5) {
         vec2 uv=finish>8.5?vec2(world.x+world.y,world.z):xy.yx;
         float strip=floor(uv.y/0.048);
         float grain=sin(uv.y*280.0+sin(uv.x*20.0)*1.8);
         float board=hash(vec2(floor(uv.x/0.43+hash(vec2(strip,2.0))),strip));
         tone=0.89+0.17*board+0.021*grain;
       }
+      bool indoors=roomHeight>0.0;
+      bool wall=finish>4.5&&finish<7.5;
+      if(indoors&&wall) tone*=0.91+0.09*smoothstep(0.0,0.15,roomHeight-world.z);
       vec3 lit=color.rgb*tone;
       vec3 ambient=lit*vec3(0.72,0.75,0.80);
-      gl_FragColor=vec4(mix(lit,ambient,shade()*color.a),color.a);
+      float shadow=finish>10.5?0.0:shade(indoors&&wall);
+      gl_FragColor=vec4(mix(lit,ambient,shadow*color.a),color.a);
     }
   `);
   gl.enable(gl.DEPTH_TEST);
@@ -410,6 +444,8 @@ export function createScenePainter(document, catalog) {
   const projection=gl.getUniformLocation(program,'projection');
   const lightProjection=gl.getUniformLocation(program,'lightProjection');
   const shadowTexel=gl.getUniformLocation(program,'shadowTexel');
+  const shadowDepthPerMetre=gl.getUniformLocation(program,'shadowDepthPerMetre');
+  const roomHeight=gl.getUniformLocation(program,'roomHeight');
   const texture=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,texture);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
@@ -485,10 +521,8 @@ export function createScenePainter(document, catalog) {
   }
 
   function perspective(camera, width, height) {
-    const {x,y,yaw,pitch}=camera, eye=[x,y,1.65];
-    const c=Math.cos(yaw), s=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
-    const right=[-s,c,0], up=[-c*sp,-s*sp,cp], back=[-c*cp,-s*cp,-sp];
-    const focal=1/Math.tan(Math.PI/6), sx=focal*height/width, sy=focal;
+    const {eye, right, up, back, focal}=walkCamera(camera);
+    const sx=focal*height/width, sy=focal;
     const near=.04,far=220,sz=-(far+near)/(far-near),offset=-2*far*near/(far-near);
     const depth=dot(eye,back);
     return {
@@ -503,6 +537,7 @@ export function createScenePainter(document, catalog) {
   }
 
   const lightBasis=basis(150,55);
+  const indoorLight=basis(290,40);
   const unlitMatrix=new Float32Array(16);
   let lastModel,lastWalls,lastWalking,scene,lightMatrix=unlitMatrix;
   return (target,model,angle,walls,elevation,walk=null) => {
@@ -513,7 +548,7 @@ export function createScenePainter(document, catalog) {
       scene=buildScene(model,walls,catalog,walking);
       lastModel=model;lastWalls=walls;lastWalking=walking;
     }
-    const {opaque,transparent,ceiling}=scene;
+    const {opaque,transparent,ceiling,indoorCasters}=scene;
     if(!opaque.length&&!transparent.length) return false;
 
     const width=target.width,height=target.height;
@@ -527,22 +562,22 @@ export function createScenePainter(document, catalog) {
     if(changed) {
       gl.bufferData(gl.ARRAY_BUFFER,opaque,gl.STATIC_DRAW);
       if(shadowPass) {
-        lightMatrix=fit(scene,lightBasis,shadowSize,shadowSize,.93);
+        lightMatrix=fit(scene,walking?indoorLight:lightBasis,shadowSize,shadowSize,.93);
         gl.useProgram(shadowPass.program);
         gl.bindFramebuffer(gl.FRAMEBUFFER,shadowPass.framebuffer);
         gl.viewport(0,0,shadowSize,shadowSize);
         gl.uniformMatrix4fv(shadowPass.projection,false,lightMatrix);
         gl.clearColor(1,0,0,1);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        // At eye level the shadow texels are easier to see. Use the back faces
-        // of solid casters to avoid projecting a surface's depth onto itself.
-        if(walking) {
+        // Use the furnishings and fixtures as indoor casters. Room walls would
+        // block this light and project shadows across entire rooms.
+        if (walking) {
           gl.frontFace(gl.CW);
           gl.cullFace(gl.FRONT);
           gl.enable(gl.CULL_FACE);
-        }
-        gl.drawArrays(gl.TRIANGLES,0,opaque.length/8);
-        gl.disable(gl.CULL_FACE);
+          for (const [start, count] of indoorCasters) gl.drawArrays(gl.TRIANGLES,start,count);
+          gl.disable(gl.CULL_FACE);
+        } else gl.drawArrays(gl.TRIANGLES,0,opaque.length/8);
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       }
     }
@@ -553,6 +588,8 @@ export function createScenePainter(document, catalog) {
     gl.uniformMatrix4fv(projection,false,camera.matrix);
     gl.uniformMatrix4fv(lightProjection,false,lightMatrix);
     gl.uniform1f(shadowTexel,shadowPass?1/shadowSize:0);
+    gl.uniform1f(shadowDepthPerMetre,Math.hypot(lightMatrix[2],lightMatrix[6],lightMatrix[10])/2);
+    gl.uniform1f(roomHeight,walking?(model.ceilingHeight??2.5):0);
     gl.viewport(0,0,width,height);
     gl.clearColor(.947,.943,.926,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -643,6 +680,6 @@ export function standaloneSceneScript(model, attachViewer, controls=[]) {
     if(item.asset) ids.add(item.asset);
   }
   const catalog=Object.fromEntries([...ids].map(id=>[id,furnitureData[id]]));
-  const declarations=[footprint,triangulate,normalizeModel,renderModel,bathroomMesh,buildScene,createScenePainter,paintModel,drawPlan,drawWalkthrough,...controls,attachViewer];
+  const declarations=[footprint,triangulate,normalizeModel,renderModel,bathroomMesh,buildScene,walkCamera,walkFloorPoint,createScenePainter,paintModel,drawPlan,drawWalkthrough,...controls,attachViewer];
   return 'let painter;const furnitureData='+JSON.stringify(catalog)+';'+declarations.map(fn=>fn.toString()).join('\n');
 }

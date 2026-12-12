@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeModel,renderModel,exampleModel} from '../floor-planner/model.js';
-import {buildScene} from '../floor-planner/scene.js';
+import {buildScene,walkFloorPoint} from '../floor-planner/scene.js';
 import {furnitureData} from '../floor-planner/furniture-data.js';
 import {walkableArea,walkthroughModel} from '../floor-planner/walkthrough.js';
 import {defaultProject,normalizeProject,renderSummary,buildStandalone,styledQR,safeURL} from '../expose/core.js';
@@ -74,11 +74,22 @@ test('the unfurnished walkthrough keeps fixtures, accommodates an open balcony l
  assert.equal(inside.clear(2.5,1.25),true);
  assert.equal(inside.clear(4.1,.5),false);
  assert.equal(inside.clear(4.1,1.5),true);
+ assert.equal(inside.canReach(.5,1.5,4.5,1.5),true);
+ assert.equal(inside.canReach(.5,.5,4.5,.5),false);
  assert.deepEqual(inside.start(),{x:.5,y:1.5,yaw:0,pitch:0});
  assert.ok(buildScene(layout,'full',{},true).ceiling.length>0);
  const project=defaultProject();project.model=layout;project.furnishing='fixed';
  assert.equal(normalizeProject(project).furnishing,'fixed');
  assert.match(buildStandalone(project,''),/function walkableArea/);
+});
+
+test('a point in the first-person view projects onto the visible floor', () => {
+ const camera={x:1,y:2,yaw:Math.PI/2,pitch:-Math.PI/6};
+ const [x,y]=walkFloorPoint(camera,.5,.5,1.5);
+ assert.ok(Math.abs(x-1)<1e-8);
+ assert.ok(Math.abs(y-(2+1.65*Math.sqrt(3)))<1e-8);
+ assert.ok(walkFloorPoint(camera,.75,.5,1.5)[0]<x);
+ assert.equal(walkFloorPoint(camera,.5,0,1.5),null);
 });
 
 test('entry camera, tiled sill and fitted bathroom items survive model import', () => {
@@ -92,9 +103,12 @@ test('entry camera, tiled sill and fitted bathroom items survive model import', 
  const fixed=walkthroughModel(model,false);
  assert.equal(fixed.items.length,3);
  assert.deepEqual(walkableArea(fixed).start(),{x:.5,y:1.5,yaw:0,pitch:-Math.PI/36});
- const {opaque}=buildScene(fixed,'full',furnitureData,true);
+ const {opaque,indoorCasters}=buildScene(fixed,'full',furnitureData,true);
  const vertices=Array.from({length:opaque.length/8},(_,i)=>opaque.subarray(i*8,(i+1)*8));
  assert.ok(vertices.some(([x,,z,,,,,surface])=>Math.abs(x-3.8)<1e-6&&Math.abs(z-.95)<1e-6&&surface===6));
  assert.ok(vertices.some(([,,,r,g,b,,surface])=>surface===10&&r<.4&&g<.4&&b<.4));
  assert.ok(vertices.some(([x,y,z])=>x>.3&&x<.8&&y>.1&&y<.6&&z>.2));
+ assert.equal(indoorCasters.length,1);
+ const [[first,count]]=indoorCasters;
+ assert.ok(vertices.slice(first,first+count).every(([x])=>x<1));
 });
