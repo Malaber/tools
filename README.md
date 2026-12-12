@@ -56,3 +56,18 @@ The repository's Pages publishing source must be **GitHub Actions** (already con
 No generated HTML commits or separate publishing branch are needed. The workflow uses GitHub's [custom Pages workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) actions.
 
 Legacy URLs can be retained using `redirects/<old-slug>/index.html` plus local redirect assets. These routes are published without collection cards and cannot overwrite existing routes. Preserve URL fragments in client-side redirects when existing links depend on them.
+
+## Guided tours
+
+In the floor planner, select **Rundgang → Tour und Blickpunkte (POIs) bearbeiten**.
+Walk to a position, aim the camera, name the view and add it. A signed pan starts
+from that view (positive turns right). Leave the name blank for a transit point
+at a door or corner. Order the stops yourself and preview the route with both
+furnishing options before exporting. A blocked leg needs an intermediate point.
+
+Version 2 keeps the ordered `tour` array of [x, y] positions in metres. Optional
+`pois` entries use a zero-based `at` index, a `label`, and `yaw`, `pitch` and
+optional `pan` in degrees. Yaw starts along +X and increases towards +Y.
+A POI at index zero sets the opening view. Older tours without POIs still play.
+For standalone integrations pass `walkthroughScripts` from `floor-planner/walkthrough.js`
+as the controls argument to `standaloneSceneScript`.

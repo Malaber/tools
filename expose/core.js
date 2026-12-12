@@ -1,8 +1,8 @@
 import {attachGallery,attachPublishedPage} from './interactions.js';
 import {encodeQR} from '../qr-code/qr.js';
-import {normalizeModel,renderModel} from '../floor-planner/model.js?v=bathroom';
-import {drawPlan,sceneImage,standaloneSceneScript} from '../floor-planner/scene.js?v=walkthrough';
-import {attachWalkthrough, isFitting, walkableArea, walkthroughMarkup, walkthroughModel} from '../floor-planner/walkthrough.js?v=walkthrough';
+import {normalizeModel,renderModel} from '../floor-planner/model.js?v=tour';
+import {drawPlan,sceneImage,standaloneSceneScript} from '../floor-planner/scene.js?v=tour';
+import {attachWalkthrough, walkthroughScripts, walkthroughMarkup, walkthroughModel} from '../floor-planner/walkthrough.js?v=tour';
 export const themes={
   classic:{name:'Classic · Gelb / Anthrazit',accent:'#efc326',ink:'#383838',className:'theme-classic'},
   editorial:{name:'Editorial · reduziert',accent:'#b5a183',ink:'#353936',className:'theme-editorial'}
@@ -179,7 +179,7 @@ export function buildStandalone(p,css,{still,metadata='',favicon='',onlineSectio
 
  // JSON embedded in script must escape '<' even though all visible text is HTML escaped.
  const model=JSON.stringify({model:p.model}).replace(/</g,'\\u003c');
- const viewer=p.model?standaloneSceneScript(p.model,attachViewer,[isFitting,walkthroughModel,walkableArea,attachWalkthrough])+'\nattachViewer(document,'+model+');':'';
+ const viewer=p.model?standaloneSceneScript(p.model,attachViewer,walkthroughScripts)+'\nattachViewer(document,'+model+');':'';
  const script=attachGallery.toString()+'\n'+attachPublishedPage.toString()+'\nattachGallery(document);attachPublishedPage(document);\n'+viewer;
  const ink=(themes[f.theme]||themes.classic).ink;
  return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>'+escape(f.title||'Immobilienangebot')+'</title>'+metadata+(favicon?'<link rel="icon" type="image/svg+xml" href="'+escape(favicon)+'">':'')+'<meta name="theme-color" content="'+ink+'"><style>'+css+'\nbody{margin:0;background:#efefed}.property .summary{display:none}</style></head><body>'+header+'<main>'+wrapProperty(p,renderOnline(p,still,onlineSections)+renderSummary(p,still))+'</main><script>(()=>{\n'+script+'\n})();</'+'script></body></html>';

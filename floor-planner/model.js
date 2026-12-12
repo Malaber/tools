@@ -54,11 +54,24 @@ export function normalizeModel(input) {
     model.startView={yaw:num(yaw,-180,180),pitch:num(pitch,-74,74)};
   }
   if (v2 && input.tour !== undefined) {
-    if (!Array.isArray(input.tour) || input.tour.length < 2 || input.tour.length > 80) throw new Error('Eine Tour braucht 2 bis 80 Wegpunkte.');
+    if (!Array.isArray(input.tour) || input.tour.length < 1 || input.tour.length > 80) throw new Error('Eine Tour braucht 1 bis 80 Wegpunkte.');
     model.tour=input.tour.map(pair=>{
       if(!Array.isArray(pair)||pair.length!==2) throw new Error('Ungültiger Wegpunkt.');
       return pair.map(value=>num(value,-50,80));
     });
+  }
+  if (v2 && input.pois !== undefined) {
+    if (!model.tour || !Array.isArray(input.pois) || input.pois.length > model.tour.length) {
+      throw new Error('POIs brauchen zugehörige Wegpunkte.');
+    }
+    const used = new Set();
+    model.pois = input.pois.map(p => {
+      const {at,label,yaw,pitch,pan=0} = p ?? {};
+      if (!Number.isInteger(at) || at < 0 || at >= model.tour.length || used.has(at)
+          || typeof label !== 'string' || !label.trim()) throw new Error('Ungültiger Tour-POI.');
+      used.add(at);
+      return {at,label:label.trim().slice(0,60),yaw:num(yaw,-180,180),pitch:num(pitch,-74,74),pan:num(pan,-180,180)};
+    }).sort((a,b) => a.at-b.at);
   }
   return model;
 }

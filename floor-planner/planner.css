@@ -415,7 +415,7 @@
 }
 
 .planner .preview-panel:has(.walk-controls:not([hidden])) {
-  grid-template-areas: "toolbar" "scene" "walk" "exports";
+  grid-template-areas: "toolbar" "scene" "walk" "tour" "exports";
 }
 
 .planner .walk-controls {
@@ -455,7 +455,7 @@
 @media (max-width: 550px) {
   .planner .camera-controls {grid-template-columns: repeat(2, minmax(0, 1fr))}
   .planner .preview-panel:has(.walk-controls:not([hidden])) {
-    grid-template-areas: "heading" "scene" "walk" "camera" "exports";
+    grid-template-areas: "heading" "scene" "walk" "tour" "camera" "exports";
   }
 }
 
@@ -492,4 +492,27 @@ body:has(.walk-expanded) {overflow: hidden}
     justify-content: stretch;
   }
   .planner .walk-expanded .walk-controls {align-content: center}
+}
+
+.planner .tour-editor {
+  grid-area: tour;
+  min-width: 0;
+  background: white;
+  padding: 12px;
+  border-radius: 9px;
+}
+.planner .tour-editor summary {cursor: pointer;font-size: 14px;font-weight: 650}
+.planner .tour-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr));
+  gap: 8px;
+}
+.planner .walk-options [data-station] {width: auto;flex: 1 1 150px;max-width: 100%}
+.planner #tour-note:empty {display: none}
+@media (max-width: 550px) {
+  .planner .tour-fields {grid-template-columns: minmax(0, 1fr) 116px}
+  .planner .tour-fields label:first-child {grid-column: 1 / -1}
+  .planner .tour-editor .project-actions {display: grid;grid-template-columns: repeat(3,minmax(0,1fr))}
+  .planner .tour-editor #tour-save {grid-column: 1 / -1}
+  .planner .tour-editor button {min-height: 44px;padding-inline: 5px}
 }
