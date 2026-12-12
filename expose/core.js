@@ -1,7 +1,8 @@
 import {attachGallery,attachPublishedPage} from './interactions.js';
 import {encodeQR} from '../qr-code/qr.js';
-import {normalizeModel,renderModel} from '../floor-planner/model.js';
-import {drawPlan,sceneImage,standaloneSceneScript} from '../floor-planner/scene.js';
+import {normalizeModel,renderModel} from '../floor-planner/model.js?v=bathroom';
+import {drawPlan,sceneImage,standaloneSceneScript} from '../floor-planner/scene.js?v=walkthrough';
+import {attachWalkthrough, isFitting, walkableArea, walkthroughMarkup, walkthroughModel} from '../floor-planner/walkthrough.js?v=walkthrough';
 export const themes={
   classic:{name:'Classic · Gelb / Anthrazit',accent:'#efc326',ink:'#383838',className:'theme-classic'},
   editorial:{name:'Editorial · reduziert',accent:'#b5a183',ink:'#353936',className:'theme-editorial'}
@@ -22,7 +23,7 @@ const hex=s=>typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s);
 export const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export const safePhoto=s=>typeof s==='string'&&s.length<12000000&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)?s:'';
 export function safeURL(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:'';}catch{return '';}}
-export function defaultProject(){return {version:1,fields:Object.fromEntries(fields.flatMap(([,group])=>group.map(([key,,, ,value])=>[key,value]))),photos:{},gallery:[],photoLabels:{},photoCrops:{},stockSlots:[],model:null,angle:45,elevation:34,walls:'cutaway',viewMode:'summary',zoom:'fit'};}
+export function defaultProject(){return {version:1,fields:Object.fromEntries(fields.flatMap(([,group])=>group.map(([key,,, ,value])=>[key,value]))),photos:{},gallery:[],photoLabels:{},photoCrops:{},stockSlots:[],model:null,angle:45,elevation:34,walls:'cutaway',furnishing:'furnished',viewMode:'summary',zoom:'fit'};}
 export function normalizeProject(p){
  if(!p||p.version!==1||!p.fields||typeof p.fields!=='object')throw new Error('Unbekanntes Projektformat.');
  const d=defaultProject();
@@ -48,6 +49,7 @@ export function normalizeProject(p){
  d.angle=Number.isFinite(p.angle)?Math.min(360,Math.max(0,p.angle)):45;
  d.elevation=Number.isFinite(p.elevation)?Math.min(80,Math.max(15,p.elevation)):34;
  d.walls=['cutaway','full','none'].includes(p.walls)?p.walls:'cutaway';
+ d.furnishing=p.furnishing==='fixed'?'fixed':'furnished';
  d.viewMode=p.viewMode==='online'?'online':'summary';
  d.zoom=p.zoom==='100'?'100':'fit';
  return d;
@@ -97,10 +99,13 @@ function cover(p,short){
  return '<div class="cover">'+photo(p,'cover',{placeholder:true,summary:short})+'<div class="top-band"><span>'+escape(available)+'</span><span>'+escape(f.offer)+'</span></div><'+tag+' class="title-tab">'+escape(short?crop(title,90):title)+'</'+tag+'></div>';
 }
 const imageFigure=(p,key,summary=false)=>'<figure>'+(summary?'<div class="visual">':'<a data-photo href="'+escape(p.photos[key])+'">')+photo(p,key,{summary,lazy:!summary})+(summary?'</div>':'</a>')+'<figcaption'+(summary?' class="visual-note"':'')+'>'+escape(photoCaption(p,key))+'</figcaption></figure>';
+const fixedStills=new WeakMap();
 function modelStill(p){
  if(!p.model?.items.length)return '';
- const image=sceneImage(p.model,p.angle,p.walls,p.elevation);
- return image?'<img class="plan-still" src="'+image+'" alt="3D-Grundriss">':renderModel(p.model,p.angle,'3d',p.walls,p.elevation);
+ if(p.furnishing==='fixed'&&!fixedStills.has(p.model)) fixedStills.set(p.model,walkthroughModel(p.model,false));
+ const model=p.furnishing==='fixed'?fixedStills.get(p.model):p.model;
+ const image=sceneImage(model,p.angle,p.walls,p.elevation);
+ return image?'<img class="plan-still" src="'+image+'" alt="3D-Grundriss">':renderModel(model,p.angle,'3d',p.walls,p.elevation);
 }
 export function renderSummary(p,still){
  const f=p.fields;
@@ -111,11 +116,26 @@ export function renderSummary(p,still){
  }
  return '<article class="summary" aria-label="Druckzusammenfassung">'+cover(p,true)+'<div class="summary-body">'+facts(f,true)+prices(f)+contact(f)+'</div>'+(visuals.length?'<div class="visuals" style="--visual-count:'+visuals.length+'">'+visuals.join('')+'</div>':'')+'<div class="summary-text">'+textBlock('Objekt',crop(f.summary||f.description,260))+textBlock('Lage',crop(f.summaryLocation||f.surroundings,180))+textBlock('Energieangaben',crop(f.energy,350))+'</div><footer class="property-footer"><span>'+escape(f.photoNote||crop(f.location,100))+'</span>'+(p.stockSlots?.length?'<span>Beispielbilder (Stockfotos)</span>':'')+'</footer></article>';
 }
+function viewerChoice(key, legend, options, selected) {
+ const buttons = options.map(([value, label]) =>
+   `<label><input type="radio" name="expose-${key}" value="${value}"${value === selected ? ' checked' : ''}><span>${label}</span></label>`
+ ).join('');
+ return `<fieldset class="viewer-choice" data-${key}><legend>${legend}</legend><div class="viewer-choice-options">${buttons}</div></fieldset>`;
+}
 export function renderOnline(p,still,onlineSections=[]){
  const f=p.fields;
  const populated=photoEntries(p).filter(([key])=>p.photos[key]);
  const images=(populated.length>1?populated:populated.filter(([key])=>key!=='cover')).map(([key])=>imageFigure(p,key)).join('');
- const model=p.model?.items.length?'<section><h2>Interaktiver 3D-Grundriss</h2><div class="viewer"><div data-model-view>'+(still??modelStill(p))+'</div><div class="viewer-controls"><label>Drehung<input data-angle type="range" min="0" max="360" value="'+p.angle+'"></label><label>Neigung<input data-elevation type="range" min="15" max="80" value="'+p.elevation+'"></label><label>Ansicht<select data-mode><option value="3d">3D</option><option value="2d">2D</option></select></label><label>Wände<select data-walls><option value="cutaway"'+(p.walls==='cutaway'?' selected':'')+'>Schnitt</option><option value="full"'+(p.walls==='full'?' selected':'')+'>Voll</option><option value="none"'+(p.walls==='none'?' selected':'')+'>Ohne</option></select></label></div></div><p>Visualisierung zur Orientierung; keine verbindliche Bauzeichnung.</p></section>':'';
+ const selected=(key,value)=>p[key]===value?' selected':'';
+ const model=p.model?.items.length
+   ? '<section><h2>Interaktiver 3D-Grundriss</h2><div class="viewer">'
+     +'<div class="viewer-controls">'
+     +viewerChoice('mode','Ansicht',[['2d','2D'],['3d','3D'],['walk','Rundgang']],'3d')
+     +viewerChoice('furnishing','Möblierung',[['fixed','Nur Einbauten'],['furnished','Möbliert']],p.furnishing === 'fixed' ? 'fixed' : 'furnished')
+     +'<label>Wände<select data-walls><option value="cutaway">Schnitt</option><option value="full"'+selected('walls','full')+'>Voll</option><option value="none"'+selected('walls','none')+'>Ohne</option></select></label>'
+     +'<label>Drehung<input data-angle type="range" min="0" max="360" value="'+p.angle+'"></label><label>Neigung<input data-elevation type="range" min="15" max="80" value="'+p.elevation+'"></label></div>'
+     +'<div data-model-view>'+(still??modelStill(p))+'</div>'+walkthroughMarkup()+'</div><p>Visualisierung zur Orientierung; keine verbindliche Bauzeichnung.</p></section>'
+   : '';
  const details=contact(f);
  const gallery=images?'<section id="fotos"><h2>Einblicke in die Immobilie</h2>'+(f.photoNote?'<p class="photo-note">'+escape(f.photoNote)+'</p>':'')+'<div class="gallery">'+images+'</div><dialog class="lightbox" aria-label="Foto in Großansicht"><div class="lightbox-bar"><button type="button" data-previous aria-label="Vorheriges Foto">←</button><span data-photo-count></span><button type="button" data-next aria-label="Nächstes Foto">→</button><form method="dialog"><button type="submit" aria-label="Schließen">×</button></form></div><img alt=""><p></p></dialog></section>':'';
  return '<article class="online">'+cover(p,false)+'<div class="online-content"><div class="online-intro"><div>'+textBlock('Objekt',f.description||f.summary)+facts(f,false)+'</div>'+prices(f)+'</div>'+onlineSections.map(section=>section.html).join('')+gallery+model+textBlock('Lage',f.surroundings||f.summaryLocation)+textBlock('Energieangaben',f.energy)+(details?'<div class="online-contact" id="kontakt">'+details+'</div>':'')+'</div><footer class="property-footer"><span>'+escape(f.location)+'</span><span>'+escape(f.offer+demoNote(p))+'</span></footer></article>';
@@ -123,10 +143,25 @@ export function renderOnline(p,still,onlineSections=[]){
 export function wrapProperty(p,markup){const t=themes[p.fields.theme]||themes.classic;return '<div class="property"><div class="'+t.className+'" style="--accent:'+p.fields.accent+';--ink:'+t.ink+'">'+markup+'</div></div>';}
 export function attachViewer(root,p){
  const v=root.querySelector('[data-model-view]');if(!v||!p.model)return;
- const get=k=>root.querySelector('[data-'+k+']');
- const controls=Object.fromEntries(['angle','mode','walls','elevation'].map(key=>[key,get(key)]));
+ const panel=v.parentElement;
+ const get=k=>panel.querySelector('[data-'+k+']');
+ const controls=Object.fromEntries(['angle','mode','walls','elevation','furnishing'].map(key=>[key,get(key)]));
+ const walk=attachWalkthrough(panel,v);
+ const fixed=walkthroughModel(p.model,false);
  let frame=0;
- const draw=()=>{frame=0;drawPlan(v,p.model,+controls.angle.value,controls.mode.value,controls.walls.value,+controls.elevation.value);};
+ const draw=()=>{
+   frame=0;
+   const mode = controls.mode.querySelector(':checked').value;
+   const model = controls.furnishing.querySelector(':checked').value === 'fixed' ? fixed : p.model;
+   for (const control of [controls.angle, controls.walls, controls.elevation]) {
+     control.closest('label').hidden = mode !== '3d';
+   }
+   if(mode === 'walk') walk.show(model);
+   else {
+     walk.hide();
+     drawPlan(v,model,+controls.angle.value,mode,controls.walls.value,+controls.elevation.value);
+   }
+ };
  for(const control of Object.values(controls))control.addEventListener('input',()=>{if(!frame)frame=requestAnimationFrame(draw);});
  draw();
 }
@@ -144,8 +179,8 @@ export function buildStandalone(p,css,{still,metadata='',favicon='',onlineSectio
 
  // JSON embedded in script must escape '<' even though all visible text is HTML escaped.
  const model=JSON.stringify({model:p.model}).replace(/</g,'\\u003c');
- const viewer=p.model?standaloneSceneScript(p.model,attachViewer)+'\nattachViewer(document,'+model+');':'';
+ const viewer=p.model?standaloneSceneScript(p.model,attachViewer,[isFitting,walkthroughModel,walkableArea,attachWalkthrough])+'\nattachViewer(document,'+model+');':'';
  const script=attachGallery.toString()+'\n'+attachPublishedPage.toString()+'\nattachGallery(document);attachPublishedPage(document);\n'+viewer;
  const ink=(themes[f.theme]||themes.classic).ink;
- return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1'+(onlineSections.length?', viewport-fit=cover':'')+'"><title>'+escape(f.title||'Immobilienangebot')+'</title>'+metadata+(favicon?'<link rel="icon" type="image/svg+xml" href="'+escape(favicon)+'">':'')+'<meta name="theme-color" content="'+ink+'"><style>'+css+'\nbody{margin:0;background:#efefed}.property .summary{display:none}</style></head><body>'+header+'<main>'+wrapProperty(p,renderOnline(p,still,onlineSections)+renderSummary(p,still))+'</main><script>(()=>{\n'+script+'\n})();</'+'script></body></html>';
+ return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>'+escape(f.title||'Immobilienangebot')+'</title>'+metadata+(favicon?'<link rel="icon" type="image/svg+xml" href="'+escape(favicon)+'">':'')+'<meta name="theme-color" content="'+ink+'"><style>'+css+'\nbody{margin:0;background:#efefed}.property .summary{display:none}</style></head><body>'+header+'<main>'+wrapProperty(p,renderOnline(p,still,onlineSections)+renderSummary(p,still))+'</main><script>(()=>{\n'+script+'\n})();</'+'script></body></html>';
 }

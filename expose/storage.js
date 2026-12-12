@@ -1,4 +1,4 @@
-import {defaultProject,normalizeProject} from './core.js';
+import {defaultProject,normalizeProject} from './core.js?v=walkthrough';
 
 const DB_NAME='malaber-expose-projects';
 const STORE='projects';

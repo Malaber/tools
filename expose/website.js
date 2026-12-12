@@ -1,7 +1,8 @@
 import {houseFavicon} from './favicon.js';
-import {normalizeProject,escape,safeURL,buildStandalone,photoEntries,photoCaption} from './core.js';
-import {renderModel} from '../floor-planner/model.js';
-import {sceneImage} from '../floor-planner/scene.js';
+import {normalizeProject,escape,safeURL,buildStandalone,photoEntries,photoCaption} from './core.js?v=walkthrough';
+import {renderModel} from '../floor-planner/model.js?v=bathroom';
+import {sceneImage} from '../floor-planner/scene.js?v=walkthrough';
+import {walkthroughModel} from '../floor-planner/walkthrough.js?v=walkthrough';
 
 const utf8=new TextEncoder();
 const extensions={jpeg:'jpg',png:'png',webp:'webp'};
@@ -91,12 +92,13 @@ export async function buildWebsiteFiles(input,css,{shareImage=makeShareImage,sti
  }
  let still='';
  if(project.model?.items.length){
-  const image=stillImage(project.model,project.angle,project.walls,project.elevation);
+  const displayed=walkthroughModel(project.model,project.furnishing!=='fixed');
+  const image=stillImage(displayed,project.angle,project.walls,project.elevation);
   let path;
   if(image){
    const {extension,bytes}=decodeImage(image);path='images/floor-plan-3d.'+extension;files[path]=bytes;
   }else{
-   path='images/floor-plan-3d.svg';files[path]=utf8.encode(renderModel(project.model,project.angle,'3d',project.walls,project.elevation));
+   path='images/floor-plan-3d.svg';files[path]=utf8.encode(renderModel(displayed,project.angle,'3d',project.walls,project.elevation));
   }
   still='<img class="plan-still" src="'+path+'" alt="3D-Grundriss">';
  }

@@ -2,12 +2,12 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Wohnungsplaner 3D</title>
   <meta name="description" content="Draw a metre-based apartment plan, furnish it, preview it in 3D and export it to your property brochure.">
   <link rel="stylesheet" href="../assets/property-studio.css">
-  <link rel="stylesheet" href="planner.css?v=studio">
-  <script type="module" src="planner.js?v=studio"></script>
+  <link rel="stylesheet" href="planner.css?v=walkthrough">
+  <script type="module" src="planner.js?v=walkthrough"></script>
 </head>
 <body>
 <main class="planner property-studio">
@@ -35,7 +35,8 @@
       <div class="preview-toolbar">
         <div class="panel-heading"><h2 id="preview-title">Vorschau</h2></div>
         <div class="camera-controls">
-          <label>Ansicht <select id="mode"><option value="3d">3D</option><option value="2d">2D</option></select></label>
+          <label>Ansicht <select id="mode"><option value="3d">3D</option><option value="2d">2D</option><option value="walk">Rundgang</option></select></label>
+          <label>Möblierung <select id="furnishing"><option value="furnished">Möbliert</option><option value="fixed">Nur Einbauten</option></select></label>
           <label>Wände <select id="walls"><option value="cutaway">Schnitt</option><option value="full">Voll</option><option value="none">Ausblenden</option></select></label>
           <label>Drehung <input id="angle" type="range" min="0" max="360" value="45"></label>
           <label>Neigung <input id="elevation" type="range" min="15" max="80" value="34"></label>

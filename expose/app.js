@@ -1,9 +1,9 @@
 import {attachGallery} from './interactions.js';
-import {fields,photoSlots,photoEntries,photoFocus,maxGalleryPhotos,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer} from './core.js';
-import {normalizeModel,downloadFile} from '../floor-planner/model.js';
-import {serializeProject,parseProject,extractDesign,applyDesign,readPresets,writePresets,saveProject,listProjects,loadProject,deleteProject,MAX_PROJECT_FILE} from './storage.js';
-import {examples,loadExample} from './examples.js';
-import {buildWebsiteFiles,publicPageURL,shareDetails} from './website.js';
+import {fields,photoSlots,photoEntries,photoFocus,maxGalleryPhotos,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer} from './core.js?v=walkthrough';
+import {normalizeModel,downloadFile} from '../floor-planner/model.js?v=bathroom';
+import {serializeProject,parseProject,extractDesign,applyDesign,readPresets,writePresets,saveProject,listProjects,loadProject,deleteProject,MAX_PROJECT_FILE} from './storage.js?v=walkthrough';
+import {examples,loadExample} from './examples.js?v=walkthrough';
+import {buildWebsiteFiles,publicPageURL,shareDetails} from './website.js?v=walkthrough';
 import {createZip} from './zip.js';
 const $=id=>document.getElementById(id);
 let p=defaultProject(),currentId=null,savedSnapshot=null,cleanRevision=0,revision=0,libraryGeneration=0,activeSection='object';
@@ -37,7 +37,7 @@ function render(){
 }
 function sync(){
  for(const [key,node] of controls)node.value=p.fields[key];
- for(const key of ['angle','elevation','walls'])$(key).value=p[key];
+ for(const key of ['angle','elevation','walls','furnishing'])$(key).value=p[key];
  renderPhotoControls();
  $('view-mode').value=p.viewMode;$('zoom').value=p.zoom;
  render();
@@ -120,7 +120,7 @@ $('add-gallery-photo').onclick=()=>{
  p.gallery.push(id);changed();renderPhotoControls();render();photoInputs.get(id).focus();
 };
 $('editor').addEventListener('submit',e=>e.preventDefault());
-for(const key of ['angle','elevation','walls'])$(key).addEventListener('input',()=>{p[key]=key==='walls'?$(key).value:+$(key).value;changed();render();});
+for(const key of ['angle','elevation','walls','furnishing'])$(key).addEventListener('input',()=>{p[key]=['walls','furnishing'].includes(key)?$(key).value:+$(key).value;changed();render();});
 $('view-mode').onchange=()=>{p.viewMode=$('view-mode').value;changed();render();};
 $('zoom').onchange=()=>{p.zoom=$('zoom').value;changed();fitPreview();};
 if(typeof ResizeObserver==='function')new ResizeObserver(fitPreview).observe($('preview'));else window.addEventListener('resize',fitPreview);
@@ -235,7 +235,7 @@ $('download').onclick=async()=>{
   if(!validateExport())return;
   const url=publicPageURL(p.fields.url);
   if(!url&&!confirm('Ohne öffentliche URL kann das Vorschaubild nicht zuverlässig in Messengern angezeigt werden. Trotzdem exportieren?'))return;
-  const snapshot=normalizeProject(p),response=await fetch('./expose.css');
+  const snapshot=normalizeProject(p),response=await fetch('./expose.css?v=walkthrough');
   if(!response.ok)throw new Error('Design konnte nicht geladen werden.');
   const files=await buildWebsiteFiles(snapshot,await response.text());
   downloadFile(createZip(files),'expose-website.zip','application/zip');

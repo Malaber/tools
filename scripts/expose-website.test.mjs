@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {defaultProject} from '../expose/core.js';
 import {exampleModel} from '../floor-planner/model.js';
 import {buildWebsiteFiles,publicPageURL,shareDetails} from '../expose/website.js';
@@ -28,6 +29,18 @@ test('public URL resolution and default preview points',()=>{
  assert.equal(publicPageURL('javascript:alert(1)'),'');
  const p=defaultProject();p.fields.area='68';p.fields.rooms='2';p.fields.cold='1.300 €';p.fields.features='Balkon\nKüche';
  assert.equal(shareDetails(p).description,'2 Zimmer · 68 m² · 1.300 € kalt · Balkon · Küche');
+});
+test('a standalone floor plan includes the controls and their stylesheet for offline use',async()=>{
+ const project=defaultProject();
+ project.model=exampleModel();
+ project.furnishing='fixed';
+ const css=await readFile(new URL('../expose/expose.css',import.meta.url),'utf8');
+ const files=await buildWebsiteFiles(project,css);
+ const html=decoder.decode(files['index.html']);
+ assert.match(html,/<fieldset[^>]+data-mode>.*name="expose-mode" value="3d" checked/);
+ assert.match(html,/<fieldset[^>]+data-furnishing>.*name="expose-furnishing" value="fixed" checked/);
+ assert.match(html,/<style>[\s\S]*\.viewer-choice-options input:checked \+ span\s*\{/);
+ assert.doesNotMatch(html,/<link[^>]+rel="stylesheet"/);
 });
 test('ZIP entries round-trip with correct CRC and directory offsets',async()=>{
  assert.equal(crc32(new TextEncoder().encode('123456789')),0xcbf43926);
