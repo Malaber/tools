@@ -1,9 +1,9 @@
 import {attachGallery} from './interactions.js';
-import {fields,photoSlots,photoEntries,photoFocus,maxGalleryPhotos,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer} from './core.js?v=walkthrough';
-import {normalizeModel,downloadFile} from '../floor-planner/model.js?v=bathroom';
-import {serializeProject,parseProject,extractDesign,applyDesign,readPresets,writePresets,saveProject,listProjects,loadProject,deleteProject,MAX_PROJECT_FILE} from './storage.js?v=walkthrough';
-import {examples,loadExample} from './examples.js?v=walkthrough';
-import {buildWebsiteFiles,publicPageURL,shareDetails} from './website.js?v=walkthrough';
+import {fields,photoSlots,photoEntries,photoFocus,maxGalleryPhotos,themes,defaultProject,normalizeProject,safeURL,styledQR,renderSummary,renderOnline,wrapProperty,attachViewer} from './core.js?v=tour';
+import {normalizeModel,downloadFile} from '../floor-planner/model.js?v=tour';
+import {serializeProject,parseProject,extractDesign,applyDesign,readPresets,writePresets,saveProject,listProjects,loadProject,deleteProject,MAX_PROJECT_FILE} from './storage.js?v=tour';
+import {examples,loadExample} from './examples.js?v=tour';
+import {buildWebsiteFiles,publicPageURL,shareDetails} from './website.js?v=tour';
 import {createZip} from './zip.js';
 const $=id=>document.getElementById(id);
 let p=defaultProject(),currentId=null,savedSnapshot=null,cleanRevision=0,revision=0,libraryGeneration=0,activeSection='object';
@@ -235,7 +235,7 @@ $('download').onclick=async()=>{
   if(!validateExport())return;
   const url=publicPageURL(p.fields.url);
   if(!url&&!confirm('Ohne öffentliche URL kann das Vorschaubild nicht zuverlässig in Messengern angezeigt werden. Trotzdem exportieren?'))return;
-  const snapshot=normalizeProject(p),response=await fetch('./expose.css?v=walkthrough');
+  const snapshot=normalizeProject(p),response=await fetch('./expose.css?v=tour');
   if(!response.ok)throw new Error('Design konnte nicht geladen werden.');
   const files=await buildWebsiteFiles(snapshot,await response.text());
   downloadFile(createZip(files),'expose-website.zip','application/zip');
