@@ -1,8 +1,8 @@
 import {houseFavicon} from './favicon.js';
-import {normalizeProject,escape,safeURL,buildStandalone,photoEntries,photoCaption} from './core.js?v=tour';
+import {normalizeProject,escape,safeURL,buildStandalone,photoEntries,photoCaption} from './core.js?v=stations';
 import {renderModel} from '../floor-planner/model.js?v=tour';
 import {sceneImage} from '../floor-planner/scene.js?v=tour';
-import {walkthroughModel} from '../floor-planner/walkthrough.js?v=tour';
+import {walkthroughModel} from '../floor-planner/walkthrough.js?v=stations';
 
 const utf8=new TextEncoder();
 const extensions={jpeg:'jpg',png:'png',webp:'webp'};

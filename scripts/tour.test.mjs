@@ -67,3 +67,31 @@ test('curve smoothing yields to obstacles and invalid straight legs identify the
   }
   assert.throws(()=>plan({...model,items:[room,{...obstacle,x:2,y:2}]}),/Punkt 1 zu 2/);
 });
+
+test('closing a tour at the first POI restores the wide view without repeating its pan',()=>{
+  const model=normalizeModel({...base,tour:[...base.tour,[1,1]],pois:[{...entry,pan:65},end]});
+  const flight=plan(model);
+  assert.deepEqual(flight.stops.map(stop=>stop.at),[0,2,0]);
+  const final=flight.at(flight.duration);
+  const first=flight.at(0);
+  near(final.x,first.x);
+  near(final.y,first.y);
+  near(Math.cos(final.yaw),Math.cos(first.yaw));
+  near(Math.sin(final.yaw),Math.sin(first.yaw));
+  near(final.pitch,first.pitch);
+  near(flight.stops.at(-1).time,flight.duration);
+  near(flight.stops.at(-1).view.yaw,final.yaw);
+  const other=plan({...model,pois:[...model.pois,{...end,at:3}]});
+  assert.equal(other.stops.at(-1).at,3);
+});
+
+test('manual walking tracks the nearest POI in the current room, including open-plan areas',()=>{
+  const model=normalizeModel({...base,items:[room,{...room,x:6}],tour:[[1,1],[4,2],[6.1,2]],
+    pois:[entry,{...end,at:1},end]});
+  const area=walkableArea(model);
+  assert.equal(area.stationAt(1,2),0);
+  assert.equal(area.stationAt(5.9,2),1);
+  assert.equal(area.stationAt(6.2,2),2);
+  assert.equal(area.stationAt(9,4),2);
+  assert.equal(walkableArea(base).stationAt(1,1),undefined);
+});
