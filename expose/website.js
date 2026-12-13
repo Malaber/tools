@@ -1,8 +1,8 @@
 import {houseFavicon} from './favicon.js';
-import {normalizeProject,escape,safeURL,buildStandalone,photoEntries,photoCaption} from './core.js?v=walkthrough';
-import {renderModel} from '../floor-planner/model.js?v=bathroom';
-import {sceneImage} from '../floor-planner/scene.js?v=walkthrough';
-import {walkthroughModel} from '../floor-planner/walkthrough.js?v=walkthrough';
+import {normalizeProject,escape,safeURL,buildStandalone,photoEntries,photoCaption} from './core.js?v=tour';
+import {renderModel} from '../floor-planner/model.js?v=tour';
+import {sceneImage} from '../floor-planner/scene.js?v=tour';
+import {walkthroughModel} from '../floor-planner/walkthrough.js?v=tour';
 
 const utf8=new TextEncoder();
 const extensions={jpeg:'jpg',png:'png',webp:'webp'};

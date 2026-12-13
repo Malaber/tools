@@ -6,8 +6,8 @@
   <title>Wohnungsplaner 3D</title>
   <meta name="description" content="Draw a metre-based apartment plan, furnish it, preview it in 3D and export it to your property brochure.">
   <link rel="stylesheet" href="../assets/property-studio.css">
-  <link rel="stylesheet" href="planner.css?v=walkthrough">
-  <script type="module" src="planner.js?v=walkthrough"></script>
+  <link rel="stylesheet" href="planner.css?v=tour">
+  <script type="module" src="planner.js?v=tour"></script>
 </head>
 <body>
 <main class="planner property-studio">
@@ -45,6 +45,25 @@
       <div id="view">
         <div class="empty-view" id="empty-view"><strong>Noch kein Grundriss</strong><p>Importiere eine JSON-Datei, lade das Beispiel oder füge ein Objekt hinzu.</p></div>
       </div>
+      <details class="tour-editor" id="tour-editor" hidden>
+        <summary>Tour und Blickpunkte (POIs) bearbeiten</summary>
+        <p class="field-help">Gehe zur gewünschten Position und richte den Blick aus. Gib dem Raum einen Namen oder lass das Feld für einen Zwischenpunkt frei. Setze Zwischenpunkte in Türen und auf dem Weg um Hindernisse.</p>
+        <form id="tour-form">
+          <div class="tour-fields">
+            <label>Wegpunkt<select id="tour-index"></select></label>
+            <label>Name des POI<input id="tour-name" maxlength="60" placeholder="z. B. Wohnzimmer"></label>
+            <label>Schwenk in Grad<input id="tour-pan" type="number" min="-180" max="180" step="any" value="0" required aria-describedby="tour-hint"></label>
+          </div>
+          <p class="field-help" id="tour-hint">Der Schwenk beginnt im gespeicherten Blickwinkel. Negative Werte drehen nach links, positive nach rechts. Bei 0 bleibt der Blick ruhig.</p>
+          <div class="project-actions">
+            <button type="submit" class="primary" id="tour-save">Punkt hinzufügen</button>
+            <button type="button" id="tour-earlier">Früher</button>
+            <button type="button" id="tour-later">Später</button>
+            <button type="button" id="tour-remove">Entfernen</button>
+          </div>
+          <p class="field-help" id="tour-note" role="status"></p>
+        </form>
+      </details>
       <div class="image-actions" role="group" aria-label="3D-Ansicht exportieren">
         <button id="png" type="button">PNG herunterladen</button>
         <button id="svg" type="button">SVG herunterladen</button>

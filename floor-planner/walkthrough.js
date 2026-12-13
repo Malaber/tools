@@ -1,5 +1,6 @@
+import {createTour} from './tour.js';
 import {footprint} from './geometry.js';
-import {drawWalkthrough, walkFloorPoint} from './scene.js?v=walkthrough';
+import {drawWalkthrough, walkFloorPoint} from './scene.js?v=tour';
 
 export function isFitting(item) {
   return item.fixed ?? (item.asset?.startsWith('kitchen') || ['bathroomSink','toilet','bathWallToilet','bathCeramicBasin','bathShowerMixer','bathTowelRail'].includes(item.asset));
@@ -67,8 +68,8 @@ export function walkableArea(model) {
   function start() {
     const route=model.tour;
     if (route?.length && clear(...route[0])) {
-      const [[x,y],[a,b]]=route;
-      const entry=model.startView;
+      const [[x,y],[a,b]=route[0]]=route;
+      const entry=model.pois?.find(p=>p.at===0) ?? model.startView;
       const yaw=entry?entry.yaw*Math.PI/180:Math.atan2(b-y,a-x);
       return {x,y,yaw,pitch:(entry?.pitch??0)*Math.PI/180};
     }
@@ -90,6 +91,7 @@ export function walkableArea(model) {
 export function walkthroughMarkup() {
   return `<div class="walk-controls" data-walk-controls hidden>
     <div class="walk-options">
+      <select aria-label="Station im Rundgang" data-station hidden></select>
       <button data-tour type="button" hidden>Tour starten</button>
       <button data-reset-walk type="button">Zum Start</button>
       <button data-expand-walk type="button" aria-pressed="false">Ansicht vergrößern</button>
@@ -108,6 +110,7 @@ export function walkthroughMarkup() {
 export function attachWalkthrough(root, view) {
   const panel=root.querySelector('[data-walk-controls]');
   const tourButton=panel.querySelector('[data-tour]');
+  const station=panel.querySelector('[data-station]');
   const message=panel.querySelector('[data-walk-status]');
   const expandButton=panel.querySelector('[data-expand-walk]');
   const doc=view.ownerDocument;
@@ -131,6 +134,7 @@ export function attachWalkthrough(root, view) {
     return true;
   }
   function stopAutomaticMovement() {
+    station.value='';
     route=null;
     destination=null;
     tourButton.textContent='Tour starten';
@@ -152,21 +156,23 @@ export function attachWalkthrough(root, view) {
   }
   function travel(seconds) {
     if(route) {
-      const [x,y]=model.tour[route.index];
-      const vx=x-camera.x, vy=y-camera.y;
-      const distance=Math.hypot(vx,vy);
-      const yaw=Math.atan2(vy,vx);
-      camera.yaw+=Math.atan2(Math.sin(yaw-camera.yaw),Math.cos(yaw-camera.yaw))*Math.min(1,seconds*6);
-      if(distance<=.9*seconds) {
-        if(area.clear(x,y)) {camera.x=x;camera.y=y;}
-        if(++route.index>=model.tour.length) stopAutomaticMovement();
-      } else {
-        const scale=.9*seconds/distance;
-        if(!step(vx*scale,vy*scale)) {
-          stopAutomaticMovement();
-          return 'Hier kannst du den Rundgang manuell fortsetzen.';
-        }
+      if(route.paused) return '';
+      const {flight,reduced}=route;
+      route.elapsed+=seconds;
+      const t=route.elapsed;
+      const stop=reduced
+        ? flight.stops[Math.min(flight.stops.length-1,Math.floor(t/3.5))]
+        : flight.stops.findLast(stop=>stop.time<=t);
+      if(reduced) route.stillUntil=(Math.floor(t/3.5)+1)*3.5;
+      const next=reduced ? stop.view : flight.at(t);
+      if(!reduced&&!area.canReach(camera.x,camera.y,next.x,next.y)) {
+        stopAutomaticMovement();
+        return 'Hier kannst du den Rundgang manuell fortsetzen.';
       }
+      camera={...next};
+      const done=reduced ? t>=flight.stops.length*3.5 : t>=flight.duration;
+      if(done) stopAutomaticMovement();
+      if(!station.hidden&&station.value!==String(stop.at)) station.value=String(stop.at);
       return '';
     }
     if (destination) {
@@ -192,11 +198,19 @@ export function attachWalkthrough(root, view) {
     frame=0;
     if(!active||!camera) return;
     if(!view.isConnected) {held.clear();stopAutomaticMovement();return;}
-    const seconds=Math.min(.10,(now-last)/1000);
+    const seconds=Math.max(0,Math.min(.10,(now-last)/1000));
     last=now;
+    // Reduced motion holds stills between POIs. Keep the clock running
+    // without repainting an unchanged WebGL scene on every frame.
+    if(route?.reduced&&!route.paused&&route.stillUntil>route.elapsed+seconds) {
+      route.elapsed+=seconds;
+      frame=win.requestAnimationFrame(update);
+      return;
+    }
     const note=travel(seconds);
-    if(render()&&note) status(note);
-    if(route||destination||held.size) frame=win.requestAnimationFrame(update);
+    if(!render()) {stopAutomaticMovement();return;}
+    if(note) status(note);
+    if((route&&!route.paused)||destination||held.size) frame=win.requestAnimationFrame(update);
   }
   function reset() {
     stopAutomaticMovement();
@@ -207,7 +221,10 @@ export function attachWalkthrough(root, view) {
     source=next;
     model=source;
     area=walkableArea(model);
-    tourButton.hidden=!model.tour?.length;
+    tourButton.hidden=!(model.tour?.length>1||model.pois?.[0]?.pan);
+    station.hidden=!model.pois?.length;
+    station.replaceChildren(new win.Option('Station wählen',''));
+    for(const poi of model.pois??[]) station.add(new win.Option(poi.label,String(poi.at)));
     if(!camera||!area.clear(camera.x,camera.y)) camera=area.start();
     render();
   }
@@ -226,21 +243,42 @@ export function attachWalkthrough(root, view) {
       if(width!==view.clientWidth||height!==view.clientHeight) {
         width=view.clientWidth;
         height=view.clientHeight;
+        if(route) route.stillUntil=0;
         if(active) pulse();
       }
     });
     observer.observe(view);
   }
-  tourButton.addEventListener('click',()=>{
-    if(route) {stopAutomaticMovement();return;}
-    if(!model.tour||!area.clear(...model.tour[0])) {status('Der Startpunkt der Tour ist blockiert.');return;}
+  function visit(index,center=false) {
+    const [x,y]=model.tour[index];
+    if(!area.clear(x,y)) {status('Dieser Punkt ist blockiert.');return;}
     held.clear();
-    destination=null;
-    camera=area.start();
-    route={index:1};
-    tourButton.textContent='Tour anhalten';
-    tourButton.setAttribute('aria-pressed','true');
-    pulse();
+    stopAutomaticMovement();
+    const poi=model.pois?.find(p=>p.at===index);
+    const [a,b]=model.tour[index+1]??[x,y];
+    camera={x,y,yaw:poi?(poi.yaw+(center?poi.pan/2:0))*Math.PI/180:Math.atan2(b-y,a-x),
+      pitch:(poi?.pitch??0)*Math.PI/180};
+    if(index===0&&!poi) camera=area.start();
+    if(poi) station.value=String(index);
+    render();
+  }
+  station.addEventListener('change',()=>{
+    if(station.value!=='') visit(Number(station.value),true);
+  });
+  tourButton.addEventListener('click',()=>{
+    if(route) route.paused=!route.paused;
+    else {
+      let flight;
+      try {flight=createTour(model,area);}
+      catch(error) {status(error.message);return;}
+      held.clear();
+      destination=null;
+      camera=area.start();
+      route={flight,elapsed:0,paused:false,reduced:win.matchMedia('(prefers-reduced-motion: reduce)').matches};
+    }
+    tourButton.textContent=route.paused?'Tour fortsetzen':'Tour anhalten';
+    tourButton.setAttribute('aria-pressed',String(!route.paused));
+    if(!route.paused) pulse();
   });
   for(const button of panel.querySelectorAll('[data-move]')) {
     const direction=button.dataset.move;
@@ -333,6 +371,14 @@ export function attachWalkthrough(root, view) {
     view.addEventListener(type,event=>{if(drag?.id===event.pointerId)drag=null;});
   }
   return {
+    visit,
+    capture() {
+      if(!active||!camera) return null;
+      stopAutomaticMovement();
+      const {x,y,yaw,pitch}=camera;
+      return {x,y,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw))*180/Math.PI,
+        pitch:Math.max(-74,Math.min(74,pitch*180/Math.PI))};
+    },
     show(next) {
       panel.hidden=false;
       view.classList.add('walking-view');
@@ -360,3 +406,6 @@ export function attachWalkthrough(root, view) {
     }
   };
 }
+
+// Keep standalone exports and downstream site builds on the same player.
+export const walkthroughScripts=[isFitting,walkthroughModel,walkableArea,createTour,attachWalkthrough];

@@ -1,7 +1,7 @@
-import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js?v=bathroom';
-import {drawPlan,sceneImage} from './scene.js?v=walkthrough';
+import {normalizeModel,renderModel,exampleModel,downloadFile} from './model.js?v=tour';
+import {drawPlan,sceneImage} from './scene.js?v=tour';
 import {furnitureData} from './furniture-data.js?v=bathroom';
-import {attachWalkthrough, isFitting, walkthroughMarkup, walkthroughModel} from './walkthrough.js?v=walkthrough';
+import {attachWalkthrough, isFitting, walkthroughMarkup, walkthroughModel} from './walkthrough.js?v=tour';
 
 const $=id=>document.getElementById(id);
 const objects=$('objects');
@@ -52,6 +52,7 @@ function draw(){
   const walking=mode==='walk'&&model.items.length>0;
   for(const id of ['angle','walls','elevation']) $(id).disabled=walking;
   view.classList.toggle('editable-plan',mode==='2d');
+  $('tour-editor').hidden=!walking;
   if(walking) {
     walk.show(visibleModel());
     return;
@@ -82,6 +83,7 @@ function expandedCards() {
   return expanded;
 }
 function refresh(expanded=new Set()){
+  selectPoint();
   const scrollPosition=objects.scrollTop;
   const cards=document.createDocumentFragment();
   $('objects-count').textContent=model.items.length;
@@ -197,6 +199,62 @@ $('add').onclick=()=>{
 $('sample').onclick=()=>{if(!model.items.length||confirm('Aktuelles Modell durch Beispiel ersetzen?')){model=exampleModel();refresh();status('Beispiel geladen.');}};
 $('clear').onclick=()=>{if(confirm('Alle Objekte entfernen?')){model={version:2,items:[]};refresh();status('Alle Objekte entfernt.');}};
 for(const id of ['angle','mode','walls','elevation','furnishing'])$(id).addEventListener('input',scheduleDraw);
+// Named viewpoints and transit points share one ordered list in the editor.
+// Keep their indices in sync when a point is moved or removed.
+const tourIndex=$('tour-index');
+function tourPoints() {
+  return (model.tour??[]).map(([x,y],at)=>({x,y,...model.pois?.find(p=>p.at===at)}));
+}
+function selectPoint(index=-1) {
+  const points=tourPoints();
+  tourIndex.replaceChildren(new Option('Neuer Punkt am Ende','-1'));
+  points.forEach((point,i)=>tourIndex.add(new Option(`${i+1} · ${point.label??'Zwischenpunkt'}`,String(i))));
+  tourIndex.value=String(index);
+  $('tour-name').value=points[index]?.label??'';
+  $('tour-pan').value=points[index]?.pan??0;
+  $('tour-save').textContent=index<0?'Punkt hinzufügen':'Aktuelle Ansicht speichern';
+  $('tour-earlier').disabled=index<=0;
+  $('tour-later').disabled=index<0||index>=points.length-1;
+  $('tour-remove').disabled=index<0;
+  $('tour-note').textContent='';
+  if(index>=0) walk.visit(index);
+}
+function saveTour(points,index) {
+  const tour=points.map(({x,y})=>[x,y]);
+  const pois=points.flatMap(({label,yaw,pitch,pan},at)=>label?[{at,label,yaw,pitch,pan}]:[]);
+  const items=model.version===1?model.items.map(o=>o.kind==='window'?{...o,z:.8}:o):model.items;
+  try {
+    model=normalizeModel({...model,version:2,items,tour:tour.length?tour:undefined,pois:pois.length?pois:undefined});
+    draw();
+    selectPoint(index);
+    $('tour-note').textContent=`Tour gespeichert · ${tour.length} Wegpunkte, ${pois.length} POIs`;
+  } catch(error) {
+    $('tour-note').textContent=error.message;
+  }
+}
+tourIndex.onchange=()=>selectPoint(+tourIndex.value);
+$('tour-form').onsubmit=event=>{
+  event.preventDefault();
+  const label=$('tour-name').value.trim(),pan=$('tour-pan').valueAsNumber;
+  if(!label&&pan) {
+    $('tour-note').textContent='Gib für einen Schwenk einen POI-Namen ein.';
+    return;
+  }
+  const position=walk.capture();
+  if(!position) {$('tour-note').textContent='Füge zuerst einen begehbaren Boden hinzu.';return;}
+  const points=tourPoints(),index=+tourIndex.value;
+  points[index<0?points.length:index]={...position,label,pan};
+  saveTour(points,index);
+};
+for(const [id,delta] of [['tour-earlier',-1],['tour-later',1],['tour-remove',0]]) {
+  $(id).onclick=()=>{
+    const points=tourPoints(),index=+tourIndex.value;
+    const [point]=points.splice(index,1);
+    if(delta) points.splice(index+delta,0,point);
+    saveTour(points,delta?index+delta:-1);
+  };
+}
+
 // Drag individual objects in the top-down plan. Keep the original SVG scale until
 // release, otherwise auto-fit would change coordinates during a drag.
 let drag=null;

@@ -1,6 +1,6 @@
 import {footprint, triangulate} from './geometry.js';
 import {furnitureData} from './furniture-data.js?v=bathroom';
-import {normalizeModel, renderModel} from './model.js?v=bathroom';
+import {normalizeModel, renderModel} from './model.js?v=tour';
 
 import {bathroomMesh} from './bathroom.js';
 
