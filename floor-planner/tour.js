@@ -20,7 +20,11 @@ export function createTour(model, area) {
   }
   append(0, start.yaw, start.pitch, 0);
   for (let i = 0; i < points.length; i++) {
-    const poi = pois.get(i);
+    // A final unnamed waypoint back at the opening POI restores the wide
+    // opening view without replaying its pan or adding a duplicate button.
+    const closing = i > 0 && i === points.length-1 && !pois.has(i)
+      && points[i][0] === start.x && points[i][1] === start.y;
+    const poi = pois.get(closing ? 0 : i);
     if (i && !poi && pois.size && i < points.length - 1) continue;
     if (i) {
       const first = frames.at(-1);
@@ -52,10 +56,10 @@ export function createTour(model, area) {
     }
     previous = i;
     const entry = frames.at(-1);
-    const pan = (poi?.pan ?? 0)*rad;
+    const pan = closing ? 0 : (poi?.pan ?? 0)*rad;
     if (pan) append(i, entry.yaw + pan, entry.pitch, Math.max(1.4, Math.abs(pan)/(19*rad)));
     if (poi || !pois.size || !i || i === points.length-1) {
-      stops.push({at:i, time:entry.time, view:{x:entry.x,y:entry.y,yaw:entry.yaw+pan/2,pitch:entry.pitch}});
+      stops.push({at:poi?.at ?? i, time:entry.time, view:{x:entry.x,y:entry.y,yaw:entry.yaw+pan/2,pitch:entry.pitch}});
     }
   }
 

@@ -1,0 +1,78 @@
+.walk-controls [data-stations]:not([hidden]) {
+  position: relative;
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  padding-top: 18px;
+}
+.walk-controls [data-stations] [data-station] {
+  flex: 1 1 30px;
+  max-width: 42px;
+  min-width: 30px;
+  min-height: 40px;
+  border: none;
+  padding: 0;
+  background: transparent;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.walk-controls [data-station]::before {
+  content: "";
+  display: block;
+  margin: auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #858589;
+}
+.walk-controls [data-station][aria-current]::before {
+  background: var(--accent, var(--ui-accent));
+  box-shadow: 0 0 0 1px var(--ink, var(--ui-ink));
+  transform: scale(1.45);
+}
+.walk-controls [data-station] span {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+  color: var(--ink, var(--ui-ink));
+  font: 650 14px/18px system-ui, sans-serif;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.walk-controls [data-stations]:not(:has(:focus-visible)) [aria-current] span,
+.walk-controls [data-station]:focus-visible span {visibility: visible}
+.walk-controls [data-station]:focus-visible::before {transform: scale(1.8)}
+@media (hover: hover) {
+  .walk-controls [data-stations]:not(:has(:focus-visible)):has([data-station]:hover) [data-station]:not(:hover) span {visibility: hidden}
+  .walk-controls [data-stations]:not(:has(:focus-visible)) [data-station]:hover span {visibility: visible}
+  .walk-controls [data-station]:hover::before {transform: scale(1.8)}
+}
+@media (prefers-reduced-motion: no-preference) {
+  .walk-controls [data-station]::before {transition: transform .18s ease, background-color .18s ease}
+}
+
+@media (forced-colors: active) {
+  .walk-controls [data-station]::before {outline: 1px solid ButtonText}
+  .walk-controls [aria-current]::before {outline: 3px solid Highlight}
+}
+
+@media (max-width: 550px), (min-width: 600px) and (max-height: 540px) {
+  .walk-controls .walk-options > button {
+    flex: 1 1 auto;
+    font-size: 13px;
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 600px) and (max-height: 540px) {
+  .walk-expanded [data-stations] [data-station] {
+    flex-basis: 25%;
+    max-width: none;
+  }
+}

@@ -507,7 +507,7 @@ body:has(.walk-expanded) {overflow: hidden}
   grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr));
   gap: 8px;
 }
-.planner .walk-options [data-station] {width: auto;flex: 1 1 150px;max-width: 100%}
+
 .planner #tour-note:empty {display: none}
 @media (max-width: 550px) {
   .planner .tour-fields {grid-template-columns: minmax(0, 1fr) 116px}

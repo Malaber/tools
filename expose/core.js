@@ -2,7 +2,7 @@ import {attachGallery,attachPublishedPage} from './interactions.js';
 import {encodeQR} from '../qr-code/qr.js';
 import {normalizeModel,renderModel} from '../floor-planner/model.js?v=tour';
 import {drawPlan,sceneImage,standaloneSceneScript} from '../floor-planner/scene.js?v=tour';
-import {attachWalkthrough, walkthroughScripts, walkthroughMarkup, walkthroughModel} from '../floor-planner/walkthrough.js?v=tour';
+import {attachWalkthrough, walkthroughScripts, walkthroughMarkup, walkthroughModel} from '../floor-planner/walkthrough.js?v=stations';
 export const themes={
   classic:{name:'Classic · Gelb / Anthrazit',accent:'#efc326',ink:'#383838',className:'theme-classic'},
   editorial:{name:'Editorial · reduziert',accent:'#b5a183',ink:'#353936',className:'theme-editorial'}

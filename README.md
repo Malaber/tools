@@ -71,3 +71,9 @@ optional `pan` in degrees. Yaw starts along +X and increases towards +Y.
 A POI at index zero sets the opening view. Older tours without POIs still play.
 For standalone integrations pass `walkthroughScripts` from `floor-planner/walkthrough.js`
 as the controls argument to `standaloneSceneScript`.
+
+The room dots follow the current POI. During playback a dot seeks to the start
+of that pan, preserving pause. In free exploration it jumps to the centre of
+the view. To close the route on the original camera, repeat the first named
+point's coordinates as the last unnamed waypoint. Include
+`floor-planner/stations.css` alongside `expose/expose.css` in custom exports.
